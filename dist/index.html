@@ -3121,8 +3121,10 @@ let sb=null;
 
 /* ----- utilitários ----- */
 const rpcRaw=async(fn,args)=>{const{data,error}=await sb.rpc(fn,args||{});if(error)throw error;return data};
-/* ----- "Ver como": o dono/administrador vê o CRM exatamente como um membro da equipe vê (somente leitura) ----- */
+/* ----- "Ver como": o dono/administrador vê o CRM como um membro da equipe vê e pode agir (modo master); coordenador só lê ----- */
 const PV={on:false,id:null,name:'',roleKey:null,scope:null,perms:{},realMe:null,team:{}};
+/* proprietário/administrador em "Ver como" = modo master: vê como a pessoa e também executa (grava em nome do próprio master) */
+const PV_MASTER=()=>PV.on&&['PROPRIETARIO','ADMINISTRADOR'].includes(PV.realRole);
 const PV_READ=new Set(['crm_boot','crm_me','crm_team','crm_leads_board','crm_cold_list','crm_customers_list','crm_cases_list','crm_fin_list','crm_mail_audience','crm_dashboard','crm_commission_admin','crm_campaigns','crm_postsale_list','crm_cold_page','crm_assemblies','crm_portal_requests']);
 const pvVis=o=>o==null||o===PV.id||PV.scope==='ORGANIZACAO'||(PV.scope==='EQUIPE'&&PV.team[PV.id]&&PV.team[o]===PV.team[PV.id]);
 function pvFilter(fn,d){
@@ -3148,7 +3150,7 @@ function pvFilter(fn,d){
   return d;
 }
 const rpc=async(fn,args)=>{
-  if(PV.on&&!PV_READ.has(fn))throw Object.assign(new Error(`Modo "Ver como": você está vendo o CRM como ${PV.name}. Nada é gravado nesse modo.`),{code:'PV'});
+  if(PV.on&&!PV_MASTER()&&!PV_READ.has(fn))throw Object.assign(new Error(`Modo "Ver como": você está vendo o CRM como ${PV.name}. Nada é gravado nesse modo.`),{code:'PV'});
   const d=await rpcRaw(fn,args);return PV.on?pvFilter(fn,d):d;
 };
 function errMsg(e){
@@ -3496,7 +3498,7 @@ function pvBar(){
   let b=$('#pvbar');const main=$('.main');if(!main)return;
   if(!PV.on){if(b)b.remove();return}
   if(!b){b=document.createElement('div');b.id='pvbar';main.insertBefore(b,main.firstChild)}
-  b.innerHTML=`${ic('eye')}<span class="grow">Você está vendo o CRM como <b>${esc(PV.name)}</b> (${esc(RK[PV.roleKey]||PV.roleKey)}). Somente leitura.</span><button class="btn sm" data-act="pv-stop">Sair da visualização</button>`;icons();
+  b.innerHTML=`${ic('eye')}<span class="grow">Você está vendo o CRM como <b>${esc(PV.name)}</b> (${esc(RK[PV.roleKey]||PV.roleKey)}). ${PV_MASTER()?'<b>Modo master:</b> você pode alterar tudo; fica registrado no seu nome.':'Somente leitura.'}</span><button class="btn sm" data-act="pv-stop">Sair da visualização</button>`;icons();
 }
 function pvReset(){try{PS.d=null;PS.orgFor=null;PS.seller="all"}catch(e){}try{CP.d=null;CP.orgFor=null}catch(e){}try{CA.d=null;CA.orgFor=null}catch(e){}try{DX.d=null;DX.orgFor=null;DX.team='all';DX.seller='all';DX.region='all'}catch(e){}try{FL.loaded=false;FL.orgFor=null}catch(e){}try{FC.loaded=false;FC.orgFor=null}catch(e){}try{FIN.d=null;FIN.orgFor=null;FIN.tab=null}catch(e){}}
 async function pvApply(){
@@ -3570,7 +3572,7 @@ function invDialog(pre){const o=O();pre=pre||{};
    <label class="fld">Equipe<select class="in" name="team"><option value="">Sem equipe</option>${(o.teams||[]).map(t=>`<option value="${t.id}" ${t.name===pre.team?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label></div>
    <p class="sm muted">A pessoa entra na equipe na hora e recebe por e-mail o link do CRM e uma senha provisória. No primeiro acesso ela cria a senha dela.</p>`,
    onSubmit:dlgAsync(async f=>{
-     if(PV.on)throw Object.assign(new Error('Modo "Ver como": nada é criado.'),{code:'PV'});
+     if(PV.on&&!PV_MASTER())throw Object.assign(new Error('Modo "Ver como": nada é criado.'),{code:'PV'});
      const uid=await rpc('crm_member_create',{p_org:S.orgId,p_name:f.name,p_email:f.email,p_role_key:RKI[f.role],p_team_id:f.team||null});
      const r=await fnCall('alvo-access',{org:S.orgId,user_id:uid,send_email:true});
      await reload();S.v.eqtab='usuarios';refresh();
@@ -3583,7 +3585,7 @@ ACT['inv-copy']=ACT['inv-resend'];
 ACT['inv-del']=async el=>{const i=(O().invites||[]).find(x=>x.id===el.dataset.id);if(!i||!confirm(`Cancelar o convite de ${i.email}?`))return;
   const ok=await guarded(async()=>{await rpc('crm_invitation_revoke',{p_org:S.orgId,p_id:i.id});await reload()});if(ok){toast('Convite cancelado',{icon:'trash-2'});refresh()}};
 /* acesso ao CRM: senha provisória por e-mail (função alvo-access) */
-async function uAccess(u,quiet){if(PV.on)throw Object.assign(new Error('Modo "Ver como": nada é enviado.'),{code:'PV'});return fnCall('alvo-access',{org:S.orgId,user_id:u.id,send_email:true})}
+async function uAccess(u,quiet){if(PV.on&&!PV_MASTER())throw Object.assign(new Error('Modo "Ver como": nada é enviado.'),{code:'PV'});return fnCall('alvo-access',{org:S.orgId,user_id:u.id,send_email:true})}
 function uAccessShow(u,r){const msg=`Olá, ${fname(u.name)}! Seu acesso ao CRM ALVO:\n${r.url}\nE-mail: ${r.email}\nSenha provisória: ${r.password}\nNo primeiro acesso você cria sua senha definitiva.`;
   dialog({title:'Acesso enviado',sub:esc(u.name),submit:'Fechar',body:`<div class="sm">${r.sent?`${ic('mail-check')} E-mail enviado para <b>${esc(r.email)}</b>.`:`<span style="color:var(--warn)">E-mail não enviado (${esc(r.mailError||'')}). Envie os dados abaixo pelo WhatsApp.</span>`}</div>
    <div class="card" style="padding:14px"><div class="xs muted">Endereço</div><b>${esc(r.url)}</b><div class="xs muted" style="margin-top:8px">E-mail</div><b>${esc(r.email)}</b><div class="xs muted" style="margin-top:8px">Senha provisória</div><b class="num" style="font-size:20px;letter-spacing:1px">${esc(r.password)}</b></div>
@@ -3603,13 +3605,13 @@ ACT['u-access-all']=async()=>{const list=O().users.filter(u=>u.status==='Ativo'&
 /* os módulos Leads, Clientes e Financeiro (06z_*) usam estas funções: precisam estar visíveis fora deste bloco */
 /* envio de e-mails (função alvo-mail no Supabase; a chave do Resend fica lá) */
 async function mailFn(body){
-  if(PV.on&&body.action==='send')throw Object.assign(new Error(`Modo "Ver como": nada é enviado vendo como ${PV.name}.`),{code:'PV'});
+  if(PV.on&&!PV_MASTER()&&body.action==='send')throw Object.assign(new Error(`Modo "Ver como": nada é enviado vendo como ${PV.name}.`),{code:'PV'});
   const{data,error}=await sb.functions.invoke('alvo-mail',{body});
   if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.error)m=j.error}catch(e){}throw new Error(m)}
   if(data&&data.error)throw new Error(data.error);return data;
 }
 /* arquivos (documentos de assembleia) no armazenamento privado */
-async function stUpload(bucket,path,file){if(PV.on)throw Object.assign(new Error('Modo "Ver como": nada é gravado.'),{code:'PV'});const{error}=await sb.storage.from(bucket).upload(path,file,{upsert:false,contentType:file.type||'application/octet-stream'});if(error)throw error;return path}
+async function stUpload(bucket,path,file){if(PV.on&&!PV_MASTER())throw Object.assign(new Error('Modo "Ver como": nada é gravado.'),{code:'PV'});const{error}=await sb.storage.from(bucket).upload(path,file,{upsert:false,contentType:file.type||'application/octet-stream'});if(error)throw error;return path}
 async function stUrl(bucket,path){const{data,error}=await sb.storage.from(bucket).createSignedUrl(path,600);if(error)throw error;return data.signedUrl}
 async function fnCall(name,body){const{data,error}=await sb.functions.invoke(name,{body});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.error)m=j.error}catch(e){}throw new Error(m)}if(data&&data.error)throw new Error(data.error);return data}
 Object.assign(window,{rpc,fail,guarded,dlgAsync,fmtPhone,reload,LS,mailFn,stUpload,stUrl,fnCall,ntLoad});
