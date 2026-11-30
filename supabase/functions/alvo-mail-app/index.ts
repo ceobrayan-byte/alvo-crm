@@ -144,7 +144,7 @@ Deno.serve(async (req) => {
     const failed: string[] = [];
     for (let i = 0; i < targets.length; i += 100) {
       const part = targets.slice(i, i + 100);
-      const ins = await admin.from('mail_log').insert(part.map(c => ({organization_id: ORG, kind: input.mode === 'test' ? 'teste' : 'cliente', template: TEMPLATE, ref_id: c.id, to_name: c.name, to_email: c.email,
+      const ins = await admin.from('mail_log').insert(part.map(c => ({organization_id: ORG, kind: 'cliente', template: input.mode === 'test' ? 'teste-' + TEMPLATE : TEMPLATE, ref_id: c.id, to_name: c.name, to_email: c.email,
         subject: SUBJECT, body: 'Comunicado: App ALVO atualizado (passo a passo de instalação)', status: 'enviando', sent_by: 'Suporte ALVO'}))).select('id');
       if (ins.error) throw ins.error;
       const ids = ins.data.map((r: any) => r.id);

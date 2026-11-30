@@ -167,7 +167,7 @@ Deno.serve(async (req) => {
       targets = clients.filter(c => !already.has(c.email));
     } else return json({error: 'Modo inválido'}, 400);
     if (!targets.length) return json({ok: true, sent: 0, message: 'Todos já receberam este lote.'});
-    const ins = await admin.from('mail_log').insert(targets.map(c => ({organization_id: ORG, kind: input.mode === 'test' ? 'teste' : 'cliente', template: TEMPLATE, ref_id: c.id, to_name: c.name, to_email: c.email,
+    const ins = await admin.from('mail_log').insert(targets.map(c => ({organization_id: ORG, kind: 'cliente', template: input.mode === 'test' ? 'teste-' + TEMPLATE : TEMPLATE, ref_id: c.id, to_name: c.name, to_email: c.email,
       subject: emailFor(c, asms).subject, body: batch, event_date: asms.map(a => a.held_on).sort()[0], status: 'enviando', sent_by: 'Suporte ALVO'}))).select('id');
     if (ins.error) throw ins.error;
     const ids = ins.data.map((r: any) => r.id);
