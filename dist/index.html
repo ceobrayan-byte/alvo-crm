@@ -524,6 +524,9 @@ body[data-mode="claro"]{--c1:#B27C26;--c2:#1F78C8;--cgoal:#7A5A1E}
 .clmeet{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 22px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--info) 6%,transparent)}
 .clmeet .in{flex:1 1 260px;width:auto;height:34px}.clmeet>span svg{width:14px;height:14px;vertical-align:-2px}
 
+/* financeiro: sub-tabela retrátil */
+.fin-sub td,.fin-sub th{padding-top:6px;padding-bottom:6px}.fin-cli{background:none;border:0;color:inherit;cursor:pointer;padding:0;font:inherit}
+
 </style>
 </head>
 <body data-mode="comando">
@@ -2282,50 +2285,57 @@ ACT['ea-send']=async()=>{const d=emAsmData();if(!d.draw_quotas.length&&!d.bids.l
 ACT['ea-doc']=async el=>{await guarded(async()=>{const u=await stUrl('assembleias',el.dataset.id);window.open(u,'_blank','noopener')})};
 
 /* ===== Bloco Financeiro / Comissões (cópia das regras do Floot) ===== */
-const FIN={d:null,loading:false,orgFor:null,tab:null,month:'all',seller:'all',status:'all',q:''};
+const FIN={d:null,loading:false,orgFor:null,tab:null,month:null,open:null,sOpen:null,seller:'all',status:'all',q:''};
 async function finLoad(force){
   if(FIN.loading||(FIN.d&&!force&&FIN.orgFor===S.orgId))return;
   FIN.loading=true;
   try{FIN.d=await rpc('crm_fin_list',{p_org:S.orgId});FIN.orgFor=S.orgId}catch(e){fail(e)}
   finally{FIN.loading=false;if(S.view==='financeiro')refresh()}
 }
-const finEv=e=>{const m=/^Parcela (\d+)$/.exec(e.event||'');if(!m)return e.event;const tot=FIN.d.events.filter(x=>x.case_id===e.case_id&&x.kind===e.kind&&/^Parcela /.test(x.event)).length;return`Parcela ${m[1]} de ${tot} da comissão`};
-function finGroup(rows,kind){const out=[],by=new Map();rows.forEach(e=>{const k=e.due_month?String(e.due_month).slice(0,7):'~';if(!by.has(k))by.set(k,[]);by.get(k).push(e)});
-  [...by.keys()].sort().forEach(k=>{const es=by.get(k);out.push({head:1,label:k==='~'?'Sem competência (contemplação / faturamento)':'Competência '+k.slice(5,7)+'/'+k.slice(0,4),n:es.length,prev:fSum(es.filter(e=>e.status==='Prevista'),e=>e.amount),real:fSum(es.filter(e=>e.status!=='Prevista'),e=>e.actual_amount)});es.forEach(e=>out.push({e}))});return out}
+const finEv=e=>{const m=/^Parcela (\d+)$/.exec(e.event||'');if(!m)return e.event;const tot=FIN.d.events.filter(x=>x.case_id===e.case_id&&x.kind===e.kind&&/^Parcela /.test(x.event)).length;return`Parcela ${m[1]} de ${tot}`};
 const fMon=d=>d?String(d).slice(5,7)+'/'+String(d).slice(0,4):'—';
 const fN=v=>Number(v||0);
 const fSum=(a,f)=>a.reduce((s,x)=>s+fN(f(x)),0);
 const finBd=s=>`<span class="bd ${s==='Prevista'?'mute':'ok'}">${s}</span>`;
+const finKey=e=>e.due_month?String(e.due_month).slice(0,7):'sem';
+const finKL=k=>k==='sem'?'Sem competência':k.slice(5,7)+'/'+k.slice(0,4);
+/* mês de referência: o recebimento cai dia 15; a partir do dia 25 a tela já passa para o mês seguinte */
+function finRefMonth(){const d=new Date(Date.now()-4*3600e3);let y=d.getUTCFullYear(),m=d.getUTCMonth();if(d.getUTCDate()>=25){m++;if(m>11){m=0;y++}}return y+'-'+String(m+1).padStart(2,'0')}
+const finName=id=>{const u=O().users.find(x=>x.id===id);return u?(u.role==='Proprietário'?'Escritório · '+fname(u.name):u.name):'—'};
 function finRows(kind){
   const d=FIN.d;if(!d)return[];const q=nrm(FIN.q);
-  return d.events.filter(e=>e.kind===kind&&(FIN.month==='all'||fMon(e.due_month)===FIN.month||(FIN.month==='sem'&&!e.due_month))&&(FIN.seller==='all'||e.seller_user_id===FIN.seller)&&(FIN.status==='all'||e.status===FIN.status)&&(!q||nrm(e.client_name).includes(q)||nrm(e.quota).includes(q)||nrm(e.grp).includes(q)));
+  return d.events.filter(e=>e.kind===kind&&finKey(e)===FIN.month&&(FIN.seller==='all'||e.seller_user_id===FIN.seller)&&(FIN.status==='all'||e.status===FIN.status)&&(!q||nrm(e.client_name).includes(q)||nrm(e.quota).includes(q)||nrm(e.grp).includes(q)));
 }
 function finToolbar(kind){
-  const months=[...new Set(FIN.d.events.filter(e=>e.kind===kind&&e.due_month).map(e=>fMon(e.due_month)))].sort((a,b)=>a.slice(3)+a.slice(0,2)<b.slice(3)+b.slice(0,2)?-1:1);
-  return`<div class="row wrap"><select class="in" style="width:170px" data-chg="fin-month" aria-label="Competência"><option value="all">Todas as competências</option>${months.map(m=>`<option ${FIN.month===m?'selected':''}>${m}</option>`).join('')}<option value="sem" ${FIN.month==='sem'?'selected':''}>Sem competência</option></select>
+  const ks=[...new Set(FIN.d.events.filter(e=>e.kind===kind).map(finKey).concat([finRefMonth(),FIN.month]))].sort((a,b)=>a==='sem'?1:b==='sem'?-1:a<b?-1:1);
+  return`<div class="row wrap"><label class="sm muted" style="display:flex;align-items:center;gap:8px">Competência<select class="in" style="width:150px" data-chg="fin-month" aria-label="Competência">${ks.map(k=>`<option value="${k}" ${FIN.month===k?'selected':''}>${finKL(k)}</option>`).join('')}</select></label>
   ${FIN.d.office?`<select class="in" style="width:220px" data-chg="fin-seller" aria-label="Vendedor">${finSellerOpts(kind)}</select>`:''}
   <select class="in" style="width:160px" data-chg="fin-status" aria-label="Situação"><option value="all">Todas as situações</option>${['Prevista',kind==='ALVO'?'Recebida':'Paga'].map(s=>`<option ${FIN.status===s?'selected':''}>${s}</option>`).join('')}</select>
   <label class="search" style="max-width:280px">${ic('search')}<input class="in" style="border:0;background:transparent;height:34px;padding:0" id="finq" placeholder="Cliente, grupo ou cota" value="${esc(FIN.q)}"></label>
   <button class="btn sm end" data-act="fin-export" data-id="${kind}">${ic('download')}Exportar CSV</button></div>`;
 }
-const finName=id=>{const u=O().users.find(x=>x.id===id);return u?(u.role==='Proprietário'?'Escritório · '+fname(u.name):u.name):'—'};
 function finSellerOpts(kind){
-  const by={};FIN.d.events.filter(e=>e.kind===kind).forEach(e=>{by[e.seller_user_id]=(by[e.seller_user_id]||0)+1});
+  const by={};FIN.d.events.filter(e=>e.kind===kind&&finKey(e)===FIN.month).forEach(e=>{by[e.seller_user_id]=(by[e.seller_user_id]||0)+1});
+  if(FIN.seller!=='all'&&!by[FIN.seller])by[FIN.seller]=0;
   return'<option value="all">Todos os vendedores</option>'+Object.entries(by).sort((a,b)=>finName(a[0]).localeCompare(finName(b[0]))).map(([id,n])=>`<option value="${esc(id)}" ${FIN.seller===id?'selected':''}>${esc(finName(id))} (${n})</option>`).join('');
 }
-function finBySeller(kind){
+/* repasses: quanto cada vendedor tem a receber na competência escolhida */
+function finBySeller(){
   if(!FIN.d.office)return'';
-  const done=kind==='ALVO'?'Recebida':'Paga',by={};
-  FIN.d.events.filter(e=>e.kind===kind&&(FIN.month==='all'||fMon(e.due_month)===FIN.month||(FIN.month==='sem'&&!e.due_month))).forEach(e=>{const r=by[e.seller_user_id]=by[e.seller_user_id]||{prev:0,real:0,n:0,cases:new Set()};r.n++;r.cases.add(e.case_id);if(e.status==='Prevista')r.prev+=fN(e.amount);else r.real+=fN(e.actual_amount)});
+  const by={};FIN.d.events.filter(e=>e.kind==='VENDEDOR'&&finKey(e)===FIN.month).forEach(e=>{const r=by[e.seller_user_id]=by[e.seller_user_id]||{prev:0,real:0};if(e.status==='Prevista')r.prev+=fN(e.amount);else r.real+=fN(e.actual_amount)});
   const rows=Object.entries(by).sort((a,b)=>(b[1].prev+b[1].real)-(a[1].prev+a[1].real));
   if(rows.length<2)return'';
-  return`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${kind==='ALVO'?'Receita ALVO por vendedor':'Repasses por vendedor'}</th><th>Vendas</th><th>${kind==='ALVO'?'A receber':'A pagar'}</th><th>${done==='Recebida'?'Recebido':'Pago'}</th><th></th></tr></thead><tbody>${rows.map(([id,r])=>`<tr class="${FIN.seller===id?'on':''}"><td><b>${esc(finName(id))}</b></td><td class="num">${r.cases.size}</td><td class="num">${fBRL(r.prev)}</td><td class="num">${fBRL(r.real)}</td><td><button class="btn sm ${FIN.seller===id?'pri':'ghost'}" data-act="fin-pick" data-id="${esc(id)}">${FIN.seller===id?'Ver todos':'Ver lançamentos'}</button></td></tr>`).join('')}</tbody></table></div>`;
+  return`<div class="row wrap" style="gap:6px">${rows.map(([id,r])=>`<button class="chip ${FIN.seller===id?'on':''}" data-act="fin-pick" data-id="${esc(id)}" title="Pago ${fBRL(r.real)}">${esc(finName(id))} · a pagar <b class="num">${fBRL(r.prev)}</b></button>`).join('')}</div>`;
 }
 function finTable(kind){
-  const rows=finRows(kind),done=kind==='ALVO'?'Recebida':'Paga',off=FIN.d.office;
+  const rows=finRows(kind),off=FIN.d.office,alvo=kind==='ALVO',vcol=kind==='VENDEDOR'&&off;
   const prev=fSum(rows.filter(r=>r.status==='Prevista'),r=>r.amount),real=fSum(rows.filter(r=>r.status!=='Prevista'),r=>r.actual_amount);
-  return finToolbar(kind)+finBySeller(kind)+`<div class="sm muted">${rows.length} lançamentos · pendente <b class="num">${fBRL(prev)}</b> · ${done.toLowerCase()} <b class="num">${fBRL(real)}</b></div>
-  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Cliente</th>${kind==='VENDEDOR'&&off?'<th>Vendedor</th>':''}<th>Administradora · grupo/cota</th><th>Evento</th><th>Competência</th><th>Previsto</th><th>${kind==='ALVO'?'Recebido':'Pago'}</th><th>Situação</th><th></th></tr></thead><tbody>${finGroup(rows,kind).map(g=>g.head?`<tr class="grp"><td colspan="9" style="background:color-mix(in srgb,var(--gold) 10%,transparent)"><b>${g.label}</b> <span class="sm muted">· ${g.n} lançamento(s) · previsto <b class="num">${fBRL(g.prev)}</b> · ${kind==='ALVO'?'recebido':'pago'} <b class="num">${fBRL(g.real)}</b></span></td></tr>`:(e=>`<tr><td><b>${esc(e.client_name)}</b><div class="xs muted">${esc(e.rule_id||'')}</div></td>${kind==='VENDEDOR'&&off?`<td class="sm">${fcUser(e.seller_user_id)}</td>`:''}<td class="sm">${esc(e.adm||'—')}<div class="xs muted">${esc(e.grp||'—')} / ${esc(e.quota||'—')}</div></td><td class="sm">${esc(finEv(e))}${e.eligible?' <span class="bd ok" title="Mensalidade confirmada">boleto ok</span>':''}</td><td class="sm">${fMon(e.due_month)}</td><td class="num">${fBRL(e.amount)}</td><td class="num">${e.status==='Prevista'?'—':fBRL(e.actual_amount)+`<div class="xs muted">${fcDate(e.settled_on)}${e.reference?' · '+esc(e.reference):''}</div>`}</td><td>${finBd(e.status)}</td><td>${off?(e.status==='Prevista'?`<button class="btn sm" data-act="fin-settle" data-id="${e.id}">${kind==='ALVO'?'Registrar recebimento':'Marcar pago'}</button>`:`<button class="btn sm ghost" data-act="fin-undo" data-id="${e.id}">Desfazer</button>`):''}</td></tr>`)(g.e)).join('')||`<tr><td colspan="9"><div class="empty">${FIN.loading?'Carregando…':'Nenhum lançamento. As comissões são geradas quando a venda é Efetivada e tem regra de comissão definida.'}</div></td></tr>`}</tbody></table></div>`;
+  const nc=9+(vcol?1:0);
+  const detail=e=>{const all=FIN.d.events.filter(x=>x.case_id===e.case_id&&x.kind===kind).sort((a,b)=>a.seq-b.seq);
+    return`<tr class="fin-det"><td colspan="${nc}" style="padding:4px 12px 12px 28px;background:color-mix(in srgb,var(--gold) 6%,transparent)"><table class="tbl fin-sub" style="margin:0"><thead><tr><th>Evento</th><th>Competência</th><th>Previsto</th><th>${alvo?'Recebido':'Pago'}</th><th>Situação</th></tr></thead><tbody>${all.map(x=>`<tr style="${x.id===e.id?'font-weight:600':''}"><td class="sm">${esc(finEv(x))}</td><td class="sm">${fMon(x.due_month)}</td><td class="num">${fBRL(x.amount)}</td><td class="num">${x.status==='Prevista'?'—':fBRL(x.actual_amount)+`<div class="xs muted">${fcDate(x.settled_on)}</div>`}</td><td>${finBd(x.status)}</td></tr>`).join('')}</tbody></table></td></tr>`};
+  return finToolbar(kind)+(kind==='VENDEDOR'?finBySeller():'')+`<div class="sm muted">${rows.length} lançamento(s) em ${finKL(FIN.month)} · ${alvo||!off?'a receber':'a pagar'} <b class="num">${fBRL(prev)}</b> · ${alvo||!off?'recebido':'pago'} <b class="num">${fBRL(real)}</b> · clique no cliente para ver todas as parcelas</div>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Cliente</th>${vcol?'<th>Vendedor</th>':''}<th>Administradora</th><th>Grupo / cota</th><th>Evento</th><th>Competência</th><th>Previsto</th><th>${alvo?'Recebido':'Pago'}</th><th>Situação</th><th></th></tr></thead><tbody>${rows.map(e=>{const op=FIN.open===e.id;
+   return`<tr><td><button class="fin-cli" data-act="fin-open" data-id="${e.id}" aria-expanded="${op}" style="display:flex;align-items:center;gap:4px;font-weight:700;text-align:left"><span style="width:14px;display:inline-block;color:var(--gold)">${op?'▾':'▸'}</span>${esc(e.client_name)}</button></td>${vcol?`<td class="sm">${fcUser(e.seller_user_id)}</td>`:''}<td class="sm">${esc(e.adm||'—')}</td><td class="sm">${esc(e.grp||'—')} / ${esc(e.quota||'—')}</td><td class="sm">${esc(finEv(e))}${e.eligible?' <span class="bd ok" title="Mensalidade confirmada">boleto ok</span>':''}</td><td class="sm">${fMon(e.due_month)}</td><td class="num">${fBRL(e.amount)}</td><td class="num">${e.status==='Prevista'?'—':fBRL(e.actual_amount)+`<div class="xs muted">${fcDate(e.settled_on)}${e.reference?' · '+esc(e.reference):''}</div>`}</td><td>${finBd(e.status)}</td><td>${off?(e.status==='Prevista'?`<button class="btn sm" data-act="fin-settle" data-id="${e.id}">${alvo?'Registrar recebimento':'Marcar pago'}</button>`:`<button class="btn sm ghost" data-act="fin-undo" data-id="${e.id}">Desfazer</button>`):''}</td></tr>${op?detail(e):''}`}).join('')||`<tr><td colspan="${nc}"><div class="empty">${FIN.loading?'Carregando…':'Nenhum lançamento nesta competência.'}</div></td></tr>`}</tbody></table></div>`;
 }
 function finMens(){
   const d=FIN.d,inst={};d.installments.forEach(i=>{(inst[i.case_id]=inst[i.case_id]||{})[i.n]=i});
@@ -2336,13 +2346,24 @@ function finMens(){
    return`<tr><td><b>${esc(c.client_name)}</b><div class="xs muted">${fcUser(c.seller_user_id)}</div></td><td class="sm">${esc(c.adm||'—')}<div class="xs muted">${esc(c.grp||'—')} / ${esc(c.quota||'—')}</div></td>${Array.from({length:12},(_,i)=>{const n=i+1,ok=m[n]&&m[n].confirmed;
     const pd=m[n]&&m[n].paid_on?`Pago em ${String(m[n].paid_on).split('-').reverse().join('/')} · conta ${fMon(m[n].competence)}`:'Confirmada';return`<td style="text-align:center" title="${esc(ok?pd:'')}">${ok&&m[n].competence?`<div class="xs muted">${fMon(m[n].competence)}</div>`:''}${ok?(d.office&&n===last?`<button class="btn sm ghost" title="Desfazer" data-act="fin-inst" data-id="${c.id}" data-n="${n}" data-on="0">${ic('check')}</button>`:`<span class="bd ok">${ic('check')}</span>`):(d.office&&n===next?`<button class="btn sm" data-act="fin-inst" data-id="${c.id}" data-n="${n}" data-on="1">Confirmar</button>`:'<span class="muted">·</span>')}</td>`}).join('')}</tr>`}).join('')||`<tr><td colspan="14"><div class="empty">Nenhuma venda efetivada.</div></td></tr>`}</tbody></table></div>`;
 }
+/* Regras e acordos: vendedores (clique no nome para definir o percentual por administradora), níveis e catálogo para conferência */
 function finRegras(){
-  const d=FIN.d,semRegra=d.cases.filter(c=>!c.rule_id);
-  return`${semRegra.length?`<div class="card" style="border-color:var(--warn)"><b class="sm">${semRegra.length} venda(s) efetivada(s) sem regra de comissão</b><div class="xs muted">Defina a regra para gerar o cronograma de comissões.</div><div class="col" style="gap:6px;margin-top:8px">${semRegra.map(c=>`<div class="row sp"><span class="sm">${esc(c.client_name)} · ${fBRL(c.credit)}</span><button class="btn sm" data-act="fin-rule" data-id="${c.id}">Definir regra</button></div>`).join('')}</div></div>`:''}
-  <div class="eyebrow">Vendas com regra</div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Cliente</th><th>Vendedor</th><th>Regra</th><th>Taxa adm.</th><th></th></tr></thead><tbody>${d.cases.filter(c=>c.rule_id).map(c=>`<tr><td><b>${esc(c.client_name)}</b></td><td class="sm">${fcUser(c.seller_user_id)}</td><td class="sm">${esc(c.rule_id)}</td><td class="sm">${c.admin_rate?c.admin_rate+'%':'—'}</td><td>${d.office?`<button class="btn sm ghost" data-act="fin-rule" data-id="${c.id}">Alterar</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5"><div class="empty">Nenhuma.</div></td></tr>'}</tbody></table></div>
-  <div class="row sp"><div class="eyebrow">Acordos individuais de comissão</div>${d.admin?`<button class="btn sm" data-act="fin-agree">${ic('plus')}Definir acordo</button>`:''}</div>
-  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vendedor</th><th>Administradora</th><th>Percentual</th><th>Observação</th></tr></thead><tbody>${d.agreements.map(a=>`<tr><td>${fcUser(a.seller_user_id)}</td><td>${esc(a.platform)}</td><td class="num">${a.percent}%</td><td class="sm">${esc(a.note||'')}</td></tr>`).join('')||'<tr><td colspan="4"><div class="empty">Sem acordos. Vale o percentual padrão da administradora.</div></td></tr>'}</tbody></table></div>
-  <div class="eyebrow">Catálogo de regras (${d.catalog.length})</div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Regra</th><th>Administradora</th><th>Produto</th><th>Plano</th><th>Comissão base</th><th>Eventos</th></tr></thead><tbody>${d.catalog.map(k=>`<tr><td><b>${esc(k.id)}</b></td><td>${esc(k.platform)}</td><td class="sm">${esc(k.product)}</td><td class="sm">${esc(k.plan)}</td><td class="num">${(k.commission_rate*100).toFixed(2)}%</td><td class="sm">${k.events.length}</td></tr>`).join('')}</tbody></table></div>`;
+  const d=FIN.d,owner=ROLE()==='Proprietário';
+  if(owner){caLoad();if(!CA.d)return'<div class="empty">Carregando…</div>'}
+  const useCA=owner&&CA.d&&CA.d.owner;
+  const sellers=useCA?CA.d.sellers.filter(s=>s.role!=='PROPRIETARIO'):sellersOf().map(u=>({id:u.id,name:u.name,role:u.role==='Coordenador'?'GESTOR':''}));
+  const agr=(sid,p)=>useCA?caAgr(sid,p):d.agreements.filter(a=>a.seller_user_id===sid&&a.platform.toLowerCase()===p.toLowerCase()).pop();
+  const base=p=>{const k=d.catalog.find(x=>x.platform.toLowerCase()===p.toLowerCase());return k?k.commission_rate*100:null};
+  const pct=v=>v==null?'—':(Number(v)||0).toLocaleString('pt-BR',{maximumFractionDigits:3})+'%';
+  const canEdit=useCA||d.admin;
+  const list=sellers.map(s=>{const op=FIN.sOpen===s.id,n=CA_PLAT.filter(p=>agr(s.id,p)).length;
+    return`<tr><td><button class="fin-cli" data-act="fin-sopen" data-id="${esc(s.id)}" aria-expanded="${op}" style="display:flex;align-items:center;gap:4px;font-weight:700"><span style="width:14px;display:inline-block;color:var(--gold)">${op?'▾':'▸'}</span>${esc(s.name)}</button></td><td class="sm muted">${s.role==='GESTOR'?'Coordenador':'Vendedor'}</td><td class="sm">${n?`<span class="bd gold">${n} acordo(s) próprio(s)</span>`:'<span class="muted">padrão das administradoras</span>'}</td></tr>
+    ${op?`<tr><td colspan="3" style="padding:4px 12px 12px 28px;background:color-mix(in srgb,var(--gold) 6%,transparent)"><table class="tbl fin-sub" style="margin:0"><thead><tr><th>Administradora</th><th>Padrão</th><th>Percentual do vendedor</th><th>Observação</th><th></th></tr></thead><tbody>${CA_PLAT.map(p=>{const a=agr(s.id,p);
+      return`<tr><td class="sm"><b>${esc(p)}</b></td><td class="num sm muted">${pct(base(p))}</td><td class="num">${a?`<b>${pct(a.percent)}</b>`:'<span class="muted">padrão</span>'}</td><td class="xs muted">${a?esc(a.note||''):''}</td><td>${canEdit?`<button class="btn sm" data-act="${useCA?'ca-agr':'fin-agree1'}" data-id="${esc(s.id)}" data-p="${esc(p)}">Definir</button>`:''}</td></tr>`}).join('')}</tbody></table></td></tr>`:''}`}).join('');
+  return`<div class="card"><b class="sm">Acordos individuais de comissão</b><div class="xs muted">Clique no nome do vendedor para ver e definir o percentual dele em cada administradora. Novos percentuais valem para vendas a partir de hoje; a receita da ALVO não muda.</div>
+   <div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><tbody>${list||'<tr><td><div class="empty">Nenhum vendedor.</div></td></tr>'}</tbody></table></div></div>
+  ${useCA?`<details class="card"><summary class="sm"><b>Níveis do coordenador e dos vendedores (bônus por meta)</b></summary><div class="col" style="gap:12px;margin-top:10px">${caTiers()}</div></details>`:''}
+  <details class="card"><summary class="sm"><b>Catálogo de regras das administradoras (${d.catalog.length})</b> <span class="muted">· só para conferência</span></summary><div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Regra</th><th>Administradora</th><th>Produto</th><th>Plano</th><th>Comissão base</th><th>Eventos</th></tr></thead><tbody>${d.catalog.map(k=>`<tr><td><b>${esc(k.id)}</b></td><td>${esc(k.platform)}</td><td class="sm">${esc(k.product)}</td><td class="sm">${esc(k.plan)}</td><td class="num">${(k.commission_rate*100).toFixed(2)}%</td><td class="sm">${k.events.length}</td></tr>`).join('')}</tbody></table></div></details>`;
 }
 /* coordenação: só totais da equipe (sem comissão de cada vendedor) e a faixa do coordenador */
 function finCoord(){const c=FIN.d.coord,pol=c.policy||{},ov=pol.override&&typeof pol.override==='object'?pol.override:{};
@@ -2363,21 +2384,28 @@ function finCoord(){const c=FIN.d.coord,pol=c.policy||{},ov=pol.override&&typeof
 VIEWS['financeiro']=()=>{
   finLoad();const d=FIN.d,o=O();
   if(!d)return`<div class="pg"><div class="pg-h"><div class="grow"><div class="eyebrow">${esc(o.name)}</div><h2>Financeiro Comercial</h2></div></div><div class="empty">Carregando…</div></div>`;
-  const tabs=d.office?[['alvo','Receita ALVO'],['vend','Repasses a vendedores'],['mens','Mensalidades'],['regras','Regras e acordos']].concat(ROLE()==='Proprietário'?[['gestao','Gestão de comissionamento']]:[]):[['vend','Minhas comissões']].concat(d.coord?[['coord','Remuneração da coordenação']]:[]);
+  const tabs=d.office?[['alvo','Receita ALVO'],['vend','Repasses a vendedores'],['mens','Mensalidades'],['regras','Regras e acordos']]:[['vend','Minhas comissões']].concat(d.coord?[['coord','Remuneração da coordenação']]:[]);
   if(!tabs.find(t=>t[0]===FIN.tab))FIN.tab=tabs[0][0];
-  const A=d.events.filter(e=>e.kind==='ALVO'),V=d.events.filter(e=>e.kind==='VENDEDOR');
-  const kp=d.office?[['ALVO a receber',fBRL(fSum(A.filter(e=>e.status==='Prevista'),e=>e.amount))],['ALVO recebido',fBRL(fSum(A.filter(e=>e.status==='Recebida'),e=>e.actual_amount))],['Vendedores a pagar',fBRL(fSum(V.filter(e=>e.status==='Prevista'),e=>e.amount))],['Vendedores pago',fBRL(fSum(V.filter(e=>e.status==='Paga'),e=>e.actual_amount))]]
-   :[['Previsto para receber',fBRL(fSum(V.filter(e=>e.status==='Prevista'),e=>e.amount))],['Já recebido',fBRL(fSum(V.filter(e=>e.status==='Paga'),e=>e.actual_amount))],['Vendas efetivadas',d.cases.length],['Próximo mês',fBRL(fSum(V.filter(e=>e.status==='Prevista'&&e.due_month&&e.due_month.slice(0,7)===new Date(new Date().getFullYear(),new Date().getMonth()+1,1).toISOString().slice(0,7)),e=>e.amount))]];
+  if(!FIN.month)FIN.month=finRefMonth();
+  const RM=finRefMonth(),inRM=e=>finKey(e)===RM,ml=finKL(RM);
+  const A=d.events.filter(e=>e.kind==='ALVO'&&inRM(e)),V=d.events.filter(e=>e.kind==='VENDEDOR'&&inRM(e));
+  const kp=d.office?[['ALVO a receber',fBRL(fSum(A.filter(e=>e.status==='Prevista'),e=>e.amount))],['ALVO recebido',fBRL(fSum(A.filter(e=>e.status!=='Prevista'),e=>e.actual_amount))],['Vendedores a pagar',fBRL(fSum(V.filter(e=>e.status==='Prevista'),e=>e.amount))],['Vendedores pago',fBRL(fSum(V.filter(e=>e.status!=='Prevista'),e=>e.actual_amount))]]
+   :[['A receber',fBRL(fSum(V.filter(e=>e.status==='Prevista'),e=>e.amount))],['Já recebido',fBRL(fSum(V.filter(e=>e.status!=='Prevista'),e=>e.actual_amount))],['Total ainda a receber',fBRL(fSum(d.events.filter(e=>e.kind==='VENDEDOR'&&e.status==='Prevista'),e=>e.amount))],['Vendas efetivadas',d.cases.length]];
   return`<div class="pg"><div class="pg-h"><div class="grow"><div class="eyebrow">${esc(o.name)}</div><h2>${vlabel('financeiro')}</h2></div><button class="btn" data-act="fin-reload">${ic('refresh-cw')}Atualizar</button></div>
-   <div class="g" style="grid-template-columns:repeat(4,1fr)">${kp.map(([a,b])=>`<div class="card"><div class="xs muted">${a}</div><div class="disp" style="font-size:26px">${b}</div></div>`).join('')}</div>
-   <div class="row" role="tablist">${tabs.map(t=>`<button class="btn sm ${FIN.tab===t[0]?'pri':''}" role="tab" data-act="fin-tab" data-id="${t[0]}">${t[1]}</button>`).join('')}</div>
-   ${FIN.tab==='coord'?finCoord():FIN.tab==='alvo'?finTable('ALVO'):FIN.tab==='vend'?finTable('VENDEDOR'):FIN.tab==='mens'?finMens():FIN.tab==='gestao'?caView():finRegras()}</div>`;
+   <div class="pskpi">${kp.map(([a,b],i)=>`<div class="card"><span class="xs muted">${a}</span><b class="num">${b}</b><span class="xs muted">${d.office||i<2?'competência '+ml:'&nbsp;'}</span></div>`).join('')}</div>
+   <div class="tabs" role="tablist">${tabs.map(t=>`<button class="${FIN.tab===t[0]?'on':''}" role="tab" aria-selected="${FIN.tab===t[0]}" data-act="fin-tab" data-id="${t[0]}">${t[1]}</button>`).join('')}</div>
+   ${FIN.tab==='coord'?finCoord():FIN.tab==='alvo'?finTable('ALVO'):FIN.tab==='vend'?finTable('VENDEDOR'):FIN.tab==='mens'?finMens():finRegras()}</div>`;
 };
-ACT['fin-tab']=el=>{FIN.tab=el.dataset.id;FIN.status='all';refresh()};
+ACT['fin-tab']=el=>{FIN.tab=el.dataset.id;FIN.status='all';FIN.seller='all';FIN.open=null;refresh()};
 ACT['fin-reload']=async()=>{await finLoad(true);toast('Financeiro atualizado',{icon:'refresh-cw'})};
 ACT['fin-pick']=el=>{FIN.seller=FIN.seller===el.dataset.id?'all':el.dataset.id;refresh()};
-CHG['fin-month']=el=>{FIN.month=el.value;refresh()};CHG['fin-seller']=el=>{FIN.seller=el.value;refresh()};CHG['fin-status']=el=>{FIN.status=el.value;refresh()};
+ACT['fin-open']=el=>{FIN.open=FIN.open===el.dataset.id?null:el.dataset.id;refresh()};
+ACT['fin-sopen']=el=>{FIN.sOpen=FIN.sOpen===el.dataset.id?null:el.dataset.id;refresh()};
+CHG['fin-month']=el=>{FIN.month=el.value;FIN.open=null;refresh()};CHG['fin-seller']=el=>{FIN.seller=el.value;refresh()};CHG['fin-status']=el=>{FIN.status=el.value;refresh()};
 document.addEventListener('input',ev=>{if(ev.target.id==='finq'){FIN.q=ev.target.value;const p=ev.target.selectionStart;refresh();const n=$('#finq');if(n){n.focus();n.setSelectionRange(p,p)}}});
+ACT['fin-agree1']=el=>{const sid=el.dataset.id,p=el.dataset.p,u=O().users.find(x=>x.id===sid)||{};
+  dialog({title:'Percentual do vendedor',sub:`${esc(u.name||'')} · ${esc(p)}`,submit:'Salvar',body:`<label class="fld">Percentual total do vendedor (%)<input class="in num" name="percent" type="number" step="0.01" min="0" max="100" required></label><label class="fld">Observação<input class="in" name="note" maxlength="200"></label><div class="xs muted">Vale para vendas futuras e recalcula as previsões ainda não baixadas desse vendedor nessa administradora.</div>`,
+   onSubmit:dlgAsync(async f=>{await rpc('crm_fin_agreement_save',{p_org:S.orgId,p_seller:sid,p_platform:p,p_percent:Number(f.percent),p_note:f.note||null});await finLoad(true);toast('Acordo salvo',{icon:'check'})})})};
 ACT['fin-settle']=el=>{const e=FIN.d.events.find(x=>x.id===el.dataset.id);if(!e)return;const alvo=e.kind==='ALVO',today=new Date(Date.now()-4*3600e3).toISOString().slice(0,10);
   dialog({title:alvo?'Registrar recebimento ALVO':'Marcar repasse como pago',sub:`${e.client_name} · ${e.event}`,submit:'Confirmar',body:`<div class="sm muted">Previsto: <b class="num">${fBRL(e.amount)}</b>${e.eligible?'':' · mensalidade ainda não confirmada'}</div><div class="g" style="grid-template-columns:1fr 1fr"><label class="fld">Valor (R$)<input class="in num" name="amount" type="number" step="0.01" min="0.01" required value="${e.amount}"></label><label class="fld">Data<input class="in" name="date" type="date" required value="${today}"></label></div><label class="fld">Referência (documento, comprovante)<input class="in" name="ref" maxlength="120"></label>`,
    onSubmit:dlgAsync(async f=>{await rpc('crm_fin_settle',{p_org:S.orgId,p_id:e.id,p_action:'settle',p_amount:Number(f.amount),p_date:f.date,p_ref:f.ref||null});await finLoad(true);FC.loaded=false;toast(alvo?'Recebimento registrado':'Repasse registrado',{icon:'check'})})})};
@@ -2437,6 +2465,20 @@ function caPreview(){
    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Coordenador</th><th>Meta da equipe</th><th>Realizado</th><th>Atingimento</th><th>Faixa</th><th>Crédito dos outros vendedores</th><th>Bônus previsto</th></tr></thead><tbody>${rowsC||'<tr><td colspan="7"><div class="empty">Nenhuma equipe com coordenador.</div></td></tr>'}</tbody></table></div>
    ${rowsS?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vendedor</th><th>Meta</th><th>Realizado</th><th>Atingimento</th><th>Bônus</th><th>Bônus previsto</th></tr></thead><tbody>${rowsS}</tbody></table></div>`:''}`;
 }
+function caTiers(){
+  const d=CA.d,sellers=d.sellers.filter(s=>s.role!=='PROPRIETARIO'),coords=sellers.filter(s=>s.role==='GESTOR'),ov=CA.draft.coordinator_overrides||{};
+  const cpol=CA.coord==='default'?CA.draft.coordinator:ov[CA.coord];
+  return`  <div class="row sp"><div class="eyebrow">2 · Níveis do coordenador (bônus sobre a equipe)</div>
+   <select class="in" style="width:260px" data-chg="ca-coord"><option value="default">Regra geral (todos os coordenadores)</option>${coords.map(c=>`<option value="${esc(c.id)}" ${CA.coord===c.id?'selected':''}>${esc(c.name)}${ov[c.id]?' · regra própria':''}</option>`).join('')}</select></div>
+  ${CA.coord!=='default'&&!cpol?`<div class="card row sp"><span class="sm">${esc((coords.find(c=>c.id===CA.coord)||{}).name||'')} segue a regra geral.</span><button class="btn sm" data-act="ca-ovr" data-id="${esc(CA.coord)}">${ic('plus')}Criar regra própria para este coordenador</button></div>`
+   :caTiersEditor(cpol.tiers||[],cpol.below_percent||0,CA.coord==='default'?'coordinator':'coordinator_overrides.'+CA.coord)+(CA.coord!=='default'?` <button class="btn sm ghost" data-act="ca-ovr-del" data-id="${esc(CA.coord)}">Voltar para a regra geral</button>`:'')}
+  <div class="eyebrow">3 · Níveis progressivos dos vendedores (bônus por atingimento da meta individual)</div>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Atingimento da meta individual</th><th>Bônus sobre o crédito do ciclo</th><th></th></tr></thead><tbody>
+   ${(CA.draft.seller_tiers||[]).map((t,i)=>`<tr><td>a partir de <input class="in num" style="width:90px" type="number" step="1" min="0" data-ca="seller_tiers.${i}.attainment" value="${t.attainment}"> %</td><td><input class="in num" style="width:110px" type="number" step="0.001" min="0" max="5" data-ca="seller_tiers.${i}.bonus" value="${t.bonus}"> %</td><td><button class="btn sm ghost" data-act="ca-del" data-id="seller_tiers.${i}">${ic('trash-2')}</button></td></tr>`).join('')||'<tr><td colspan="3"><div class="empty">Nenhum nível cadastrado — vendedores recebem só o percentual da administradora.</div></td></tr>'}
+  </tbody></table></div><button class="btn sm" data-act="ca-add" data-id="seller_tiers">${ic('plus')}Adicionar nível</button>
+  <div class="row"><button class="btn pri" data-act="ca-save">${ic('save')}Salvar níveis e regras</button><button class="btn ghost" data-act="ca-reset">Descartar alterações</button></div>
+  ${caPreview()}`;
+}
 function caView(){
   caLoad();const d=CA.d;
   if(!d)return'<div class="empty">Carregando…</div>';
@@ -2449,16 +2491,7 @@ function caView(){
    ${sellers.map(s=>`<tr><td><b>${esc(s.name)}</b><div class="xs muted">${s.role==='GESTOR'?'Coordenador':'Vendedor'}</div></td>${CA_PLAT.map(p=>{const a=caAgr(s.id,p);return`<td><button class="btn sm ${a?'':'ghost'}" data-act="ca-agr" data-id="${esc(s.id)}" data-p="${esc(p)}" title="${a?esc((a.note||'')+' · desde '+String(a.effective_from).split('-').reverse().join('/')):'usa o padrão da administradora'}">${a?caPct(a.percent):'<span class="muted">padrão</span>'}</button></td>`}).join('')}</tr>`).join('')}
   </tbody></table></div>
   <details><summary class="sm muted">Histórico de alterações dos percentuais (${d.agreements.length})</summary><div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>Vendedor</th><th>Administradora</th><th>%</th><th>Vale desde</th><th>Observação</th><th>Situação</th></tr></thead><tbody>${d.agreements.map(a=>`<tr><td class="sm">${esc((d.sellers.find(s=>s.id===a.seller_user_id)||{}).name||a.seller_user_id)}</td><td class="sm">${esc(a.platform)}</td><td class="num">${caPct(a.percent)}</td><td class="sm num">${esc(String(a.effective_from).split('-').reverse().join('/'))}</td><td class="sm">${esc(a.note||'')}</td><td>${a.active?'<span class="bd ok">ativo</span>':'<span class="bd mute">substituído</span>'}</td></tr>`).join('')}</tbody></table></div></details>
-  <div class="row sp"><div class="eyebrow">2 · Níveis do coordenador (bônus sobre a equipe)</div>
-   <select class="in" style="width:260px" data-chg="ca-coord"><option value="default">Regra geral (todos os coordenadores)</option>${coords.map(c=>`<option value="${esc(c.id)}" ${CA.coord===c.id?'selected':''}>${esc(c.name)}${ov[c.id]?' · regra própria':''}</option>`).join('')}</select></div>
-  ${CA.coord!=='default'&&!cpol?`<div class="card row sp"><span class="sm">${esc((coords.find(c=>c.id===CA.coord)||{}).name||'')} segue a regra geral.</span><button class="btn sm" data-act="ca-ovr" data-id="${esc(CA.coord)}">${ic('plus')}Criar regra própria para este coordenador</button></div>`
-   :caTiersEditor(cpol.tiers||[],cpol.below_percent||0,CA.coord==='default'?'coordinator':'coordinator_overrides.'+CA.coord)+(CA.coord!=='default'?` <button class="btn sm ghost" data-act="ca-ovr-del" data-id="${esc(CA.coord)}">Voltar para a regra geral</button>`:'')}
-  <div class="eyebrow">3 · Níveis progressivos dos vendedores (bônus por atingimento da meta individual)</div>
-  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Atingimento da meta individual</th><th>Bônus sobre o crédito do ciclo</th><th></th></tr></thead><tbody>
-   ${(CA.draft.seller_tiers||[]).map((t,i)=>`<tr><td>a partir de <input class="in num" style="width:90px" type="number" step="1" min="0" data-ca="seller_tiers.${i}.attainment" value="${t.attainment}"> %</td><td><input class="in num" style="width:110px" type="number" step="0.001" min="0" max="5" data-ca="seller_tiers.${i}.bonus" value="${t.bonus}"> %</td><td><button class="btn sm ghost" data-act="ca-del" data-id="seller_tiers.${i}">${ic('trash-2')}</button></td></tr>`).join('')||'<tr><td colspan="3"><div class="empty">Nenhum nível cadastrado — vendedores recebem só o percentual da administradora.</div></td></tr>'}
-  </tbody></table></div><button class="btn sm" data-act="ca-add" data-id="seller_tiers">${ic('plus')}Adicionar nível</button>
-  <div class="row"><button class="btn pri" data-act="ca-save">${ic('save')}Salvar níveis e regras</button><button class="btn ghost" data-act="ca-reset">Descartar alterações</button></div>
-  ${caPreview()}
+  ${caTiers()}
   <div class="eyebrow">4 · Receita ALVO — regras oficiais das administradoras (só leitura)</div>
   <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Regra</th><th>Administradora · produto · plano</th><th>ALVO recebe (por evento)</th><th>Padrão do vendedor</th></tr></thead><tbody>
    ${d.catalog.map(k=>`<tr><td><b class="sm">${esc(k.id)}</b></td><td class="sm">${esc(k.platform)}<div class="xs muted">${esc(k.product||'')} · ${esc(k.plan||'')}</div></td>

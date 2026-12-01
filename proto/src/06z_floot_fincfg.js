@@ -33,6 +33,20 @@ function caPreview(){
    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Coordenador</th><th>Meta da equipe</th><th>Realizado</th><th>Atingimento</th><th>Faixa</th><th>Crédito dos outros vendedores</th><th>Bônus previsto</th></tr></thead><tbody>${rowsC||'<tr><td colspan="7"><div class="empty">Nenhuma equipe com coordenador.</div></td></tr>'}</tbody></table></div>
    ${rowsS?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vendedor</th><th>Meta</th><th>Realizado</th><th>Atingimento</th><th>Bônus</th><th>Bônus previsto</th></tr></thead><tbody>${rowsS}</tbody></table></div>`:''}`;
 }
+function caTiers(){
+  const d=CA.d,sellers=d.sellers.filter(s=>s.role!=='PROPRIETARIO'),coords=sellers.filter(s=>s.role==='GESTOR'),ov=CA.draft.coordinator_overrides||{};
+  const cpol=CA.coord==='default'?CA.draft.coordinator:ov[CA.coord];
+  return`  <div class="row sp"><div class="eyebrow">2 · Níveis do coordenador (bônus sobre a equipe)</div>
+   <select class="in" style="width:260px" data-chg="ca-coord"><option value="default">Regra geral (todos os coordenadores)</option>${coords.map(c=>`<option value="${esc(c.id)}" ${CA.coord===c.id?'selected':''}>${esc(c.name)}${ov[c.id]?' · regra própria':''}</option>`).join('')}</select></div>
+  ${CA.coord!=='default'&&!cpol?`<div class="card row sp"><span class="sm">${esc((coords.find(c=>c.id===CA.coord)||{}).name||'')} segue a regra geral.</span><button class="btn sm" data-act="ca-ovr" data-id="${esc(CA.coord)}">${ic('plus')}Criar regra própria para este coordenador</button></div>`
+   :caTiersEditor(cpol.tiers||[],cpol.below_percent||0,CA.coord==='default'?'coordinator':'coordinator_overrides.'+CA.coord)+(CA.coord!=='default'?` <button class="btn sm ghost" data-act="ca-ovr-del" data-id="${esc(CA.coord)}">Voltar para a regra geral</button>`:'')}
+  <div class="eyebrow">3 · Níveis progressivos dos vendedores (bônus por atingimento da meta individual)</div>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Atingimento da meta individual</th><th>Bônus sobre o crédito do ciclo</th><th></th></tr></thead><tbody>
+   ${(CA.draft.seller_tiers||[]).map((t,i)=>`<tr><td>a partir de <input class="in num" style="width:90px" type="number" step="1" min="0" data-ca="seller_tiers.${i}.attainment" value="${t.attainment}"> %</td><td><input class="in num" style="width:110px" type="number" step="0.001" min="0" max="5" data-ca="seller_tiers.${i}.bonus" value="${t.bonus}"> %</td><td><button class="btn sm ghost" data-act="ca-del" data-id="seller_tiers.${i}">${ic('trash-2')}</button></td></tr>`).join('')||'<tr><td colspan="3"><div class="empty">Nenhum nível cadastrado — vendedores recebem só o percentual da administradora.</div></td></tr>'}
+  </tbody></table></div><button class="btn sm" data-act="ca-add" data-id="seller_tiers">${ic('plus')}Adicionar nível</button>
+  <div class="row"><button class="btn pri" data-act="ca-save">${ic('save')}Salvar níveis e regras</button><button class="btn ghost" data-act="ca-reset">Descartar alterações</button></div>
+  ${caPreview()}`;
+}
 function caView(){
   caLoad();const d=CA.d;
   if(!d)return'<div class="empty">Carregando…</div>';
@@ -45,16 +59,7 @@ function caView(){
    ${sellers.map(s=>`<tr><td><b>${esc(s.name)}</b><div class="xs muted">${s.role==='GESTOR'?'Coordenador':'Vendedor'}</div></td>${CA_PLAT.map(p=>{const a=caAgr(s.id,p);return`<td><button class="btn sm ${a?'':'ghost'}" data-act="ca-agr" data-id="${esc(s.id)}" data-p="${esc(p)}" title="${a?esc((a.note||'')+' · desde '+String(a.effective_from).split('-').reverse().join('/')):'usa o padrão da administradora'}">${a?caPct(a.percent):'<span class="muted">padrão</span>'}</button></td>`}).join('')}</tr>`).join('')}
   </tbody></table></div>
   <details><summary class="sm muted">Histórico de alterações dos percentuais (${d.agreements.length})</summary><div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>Vendedor</th><th>Administradora</th><th>%</th><th>Vale desde</th><th>Observação</th><th>Situação</th></tr></thead><tbody>${d.agreements.map(a=>`<tr><td class="sm">${esc((d.sellers.find(s=>s.id===a.seller_user_id)||{}).name||a.seller_user_id)}</td><td class="sm">${esc(a.platform)}</td><td class="num">${caPct(a.percent)}</td><td class="sm num">${esc(String(a.effective_from).split('-').reverse().join('/'))}</td><td class="sm">${esc(a.note||'')}</td><td>${a.active?'<span class="bd ok">ativo</span>':'<span class="bd mute">substituído</span>'}</td></tr>`).join('')}</tbody></table></div></details>
-  <div class="row sp"><div class="eyebrow">2 · Níveis do coordenador (bônus sobre a equipe)</div>
-   <select class="in" style="width:260px" data-chg="ca-coord"><option value="default">Regra geral (todos os coordenadores)</option>${coords.map(c=>`<option value="${esc(c.id)}" ${CA.coord===c.id?'selected':''}>${esc(c.name)}${ov[c.id]?' · regra própria':''}</option>`).join('')}</select></div>
-  ${CA.coord!=='default'&&!cpol?`<div class="card row sp"><span class="sm">${esc((coords.find(c=>c.id===CA.coord)||{}).name||'')} segue a regra geral.</span><button class="btn sm" data-act="ca-ovr" data-id="${esc(CA.coord)}">${ic('plus')}Criar regra própria para este coordenador</button></div>`
-   :caTiersEditor(cpol.tiers||[],cpol.below_percent||0,CA.coord==='default'?'coordinator':'coordinator_overrides.'+CA.coord)+(CA.coord!=='default'?` <button class="btn sm ghost" data-act="ca-ovr-del" data-id="${esc(CA.coord)}">Voltar para a regra geral</button>`:'')}
-  <div class="eyebrow">3 · Níveis progressivos dos vendedores (bônus por atingimento da meta individual)</div>
-  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Atingimento da meta individual</th><th>Bônus sobre o crédito do ciclo</th><th></th></tr></thead><tbody>
-   ${(CA.draft.seller_tiers||[]).map((t,i)=>`<tr><td>a partir de <input class="in num" style="width:90px" type="number" step="1" min="0" data-ca="seller_tiers.${i}.attainment" value="${t.attainment}"> %</td><td><input class="in num" style="width:110px" type="number" step="0.001" min="0" max="5" data-ca="seller_tiers.${i}.bonus" value="${t.bonus}"> %</td><td><button class="btn sm ghost" data-act="ca-del" data-id="seller_tiers.${i}">${ic('trash-2')}</button></td></tr>`).join('')||'<tr><td colspan="3"><div class="empty">Nenhum nível cadastrado — vendedores recebem só o percentual da administradora.</div></td></tr>'}
-  </tbody></table></div><button class="btn sm" data-act="ca-add" data-id="seller_tiers">${ic('plus')}Adicionar nível</button>
-  <div class="row"><button class="btn pri" data-act="ca-save">${ic('save')}Salvar níveis e regras</button><button class="btn ghost" data-act="ca-reset">Descartar alterações</button></div>
-  ${caPreview()}
+  ${caTiers()}
   <div class="eyebrow">4 · Receita ALVO — regras oficiais das administradoras (só leitura)</div>
   <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Regra</th><th>Administradora · produto · plano</th><th>ALVO recebe (por evento)</th><th>Padrão do vendedor</th></tr></thead><tbody>
    ${d.catalog.map(k=>`<tr><td><b class="sm">${esc(k.id)}</b></td><td class="sm">${esc(k.platform)}<div class="xs muted">${esc(k.product||'')} · ${esc(k.plan||'')}</div></td>
