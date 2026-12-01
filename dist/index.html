@@ -2650,7 +2650,6 @@ function leadCard(l){
 VIEWS['kanban']=()=>{
   flLoad();
   const o=O(),all=flVisible(),title=seeAllLeads()?'Funis':'Meu funil';
-  const sales=all.filter(l=>l.stage===FSALES||l.fechou);
   const board=all.filter(l=>l.stage!==FSALES&&!l.fechou&&l.stage!=='Geladeira');
   return`<div class="pg" style="height:100%"><div class="pg-h"><div class="grow"><div class="eyebrow">${esc(o.name)}</div><h2>${title}</h2></div>
    <button class="btn pri" data-act="lead-new">${ic('plus')}Novo lead</button></div>
@@ -2659,7 +2658,6 @@ VIEWS['kanban']=()=>{
     <span class="end sm muted">${board.length} leads no quadro${FL.loading?' · atualizando…':''}</span></div>
    <div class="board" style="flex:1;min-height:420px">${FSTAGES.filter(s=>s!=='Geladeira').map(s=>{const ds=board.filter(l=>l.stage===s);
      return`<div class="lcol" data-stage="${esc(s)}"><div class="kcol-h"><b>${esc(s)}</b><span class="bd mute">${ds.length}</span></div><div class="col" style="gap:9px">${ds.map(leadCard).join('')||'<div class="empty xs" style="padding:18px 6px">Sem leads</div>'}</div></div>`}).join('')}
-    <div class="lcol nodrop" data-stage="${FSALES}"><div class="kcol-h"><b>Vendas efetivadas</b><span class="bd ok">${sales.length}</span></div><div class="col" style="gap:9px">${sales.map(l=>`<div class="lcard" data-act="lead-open" data-id="${l.id}"><b style="font-size:13.5px">${esc(l.name)}</b><div class="xs muted">${esc(l.owner_user_id?user(l.owner_user_id).name:'')}</div></div>`).join('')||'<div class="empty xs" style="padding:18px 6px">Nenhuma venda</div>'}</div></div>
    </div></div>`;
 };
 CHG['fl-owner']=el=>{FL.f.owner=el.value;refresh()};
