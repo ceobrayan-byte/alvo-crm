@@ -120,7 +120,7 @@ function emailFor(kind: Kind, name: string, url: string) {
 
 type Target = {email: string; name: string; saleRefs: string[]; ids: string[]};
 async function targets(exclude: string[]) {
-  const {data: cs, error} = await admin.from('op_cases').select('id,customer_id').eq('organization_id', ORG).eq('status', 'Efetivado');
+  const {data: cs, error} = await admin.from('op_cases').select('id,customer_id').eq('organization_id', ORG).eq('status', 'Efetivado').not('rule_id', 'is', null).not('sale_date', 'is', null).is('returned_at', null);
   if (error) throw error;
   const {data: map, error: e2} = await admin.from('portal_sale_map').select('sale_ref,case_id');
   if (e2) throw e2;
@@ -138,15 +138,8 @@ async function targets(exclude: string[]) {
     t.saleRefs.push(...(byCustomer.get(k.id) || [])); t.ids.push(k.id); out.set(e, t);
   }
   const sales = [...out.values()].map(t => ({...t, saleRefs: [...new Set(t.saleRefs)].sort()}));
-  const {data: rest, error: e4} = await admin.from('clients').select('id,name,email').eq('organization_id', ORG);
-  if (e4) throw e4;
-  const prepMap = new Map<string, Target>();
-  for (const k of rest || []) {
-    const e = String(k.email || '').trim().toLowerCase();
-    if (!okEmail(e) || exclude.includes(e) || out.has(e) || prepMap.has(e)) continue;
-    prepMap.set(e, {email: e, name: k.name || 'Cliente', saleRefs: [], ids: [k.id]});
-  }
-  return {sales, prep: [...prepMap.values()]};
+  // Só clientes com venda efetivada. Quem não efetivou fica no Kanban e NUNCA recebe e-mail do app.
+  return {sales, prep: [] as Target[]};
 }
 async function portal(action: 'check' | 'invite', items: {email: string; saleRefs: string[]}[]) {
   const {data: sec} = await admin.rpc('portal_hook_secret');

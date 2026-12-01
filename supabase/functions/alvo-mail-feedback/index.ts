@@ -114,7 +114,7 @@ async function load(ids: string[]) {
   const {data: asms, error} = await admin.from('assemblies').select('id,adm,grp,held_on,min_bid,max_bid,summary,details').eq('organization_id', ORG).in('id', ids);
   if (error) throw error;
   if (!asms?.length || asms.length !== new Set(ids).size) throw new Error('Assembleia não encontrada');
-  const {data: cases, error: e2} = await admin.from('op_cases').select('customer_id,admin,grp,quota').eq('organization_id', ORG).eq('status', 'Efetivado');
+  const {data: cases, error: e2} = await admin.from('op_cases').select('customer_id,admin,grp,quota').eq('organization_id', ORG).eq('status', 'Efetivado').not('rule_id', 'is', null).not('sale_date', 'is', null).is('returned_at', null);
   if (e2) throw e2;
   const keys = new Set((asms as Asm[]).map(a => norm(a.adm) + '|' + norm(a.grp)));
   const rel = (cases || []).filter((c: any) => c.customer_id && keys.has(norm(c.admin) + '|' + norm(c.grp)));
