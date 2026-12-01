@@ -102,11 +102,11 @@ VIEWS['financeiro']=()=>{
   if(!tabs.find(t=>t[0]===FIN.tab))FIN.tab=tabs[0][0];
   if(!FIN.month)FIN.month=finRefMonth();
   const RM=finRefMonth(),inRM=e=>finKey(e)===RM,ml=finKL(RM);
-  const A=d.events.filter(e=>e.kind==='ALVO'&&inRM(e)),V=d.events.filter(e=>e.kind==='VENDEDOR'&&inRM(e));
-  const kp=d.office?[['ALVO a receber',fBRL(fSum(A.filter(e=>e.status==='Prevista'),e=>e.amount))],['ALVO recebido',fBRL(fSum(A.filter(e=>e.status!=='Prevista'),e=>e.actual_amount))],['Vendedores a pagar',fBRL(fSum(V.filter(e=>e.status==='Prevista'),e=>e.amount))],['Vendedores pago',fBRL(fSum(V.filter(e=>e.status!=='Prevista'),e=>e.actual_amount))]]
+  const lateV=d.events.filter(e=>e.kind==='VENDEDOR'&&e.status==='Prevista'&&e.due_month&&finKey(e)<RM);const A=d.events.filter(e=>e.kind==='ALVO'&&inRM(e)),V=d.events.filter(e=>e.kind==='VENDEDOR'&&inRM(e));
+  const kp=d.office?[['ALVO a receber',fBRL(fSum(A.filter(e=>e.status==='Prevista'),e=>e.amount))],['ALVO recebido',fBRL(fSum(A.filter(e=>e.status!=='Prevista'),e=>e.actual_amount))],['Vendedores a pagar',fBRL(fSum(V.filter(e=>e.status==='Prevista'),e=>e.amount)+fSum(lateV,e=>e.amount)),lateV.length?'competência '+ml+' + '+fBRL(fSum(lateV,e=>e.amount))+' em atraso':''],['Vendedores pago',fBRL(fSum(V.filter(e=>e.status!=='Prevista'),e=>e.actual_amount))]]
    :[['A receber',fBRL(fSum(V.filter(e=>e.status==='Prevista'),e=>e.amount))],['Já recebido',fBRL(fSum(V.filter(e=>e.status!=='Prevista'),e=>e.actual_amount))],['Total ainda a receber',fBRL(fSum(d.events.filter(e=>e.kind==='VENDEDOR'&&e.status==='Prevista'),e=>e.amount))],['Vendas efetivadas',d.cases.length]];
   return`<div class="pg"><div class="pg-h"><div class="grow"><div class="eyebrow">${esc(o.name)}</div><h2>${vlabel('financeiro')}</h2></div><button class="btn" data-act="fin-reload">${ic('refresh-cw')}Atualizar</button></div>
-   <div class="pskpi">${kp.map(([a,b],i)=>`<div class="card"><span class="xs muted">${a}</span><b class="num">${b}</b><span class="xs muted">${d.office||i<2?'competência '+ml:'&nbsp;'}</span></div>`).join('')}</div>
+   <div class="pskpi">${kp.map(([a,b,sub],i)=>`<div class="card"><span class="xs muted">${a}</span><b class="num">${b}</b><span class="xs muted">${sub||(d.office||i<2?'competência '+ml:'&nbsp;')}</span></div>`).join('')}</div>
    <div class="tabs" role="tablist">${tabs.map(t=>`<button class="${FIN.tab===t[0]?'on':''}" role="tab" aria-selected="${FIN.tab===t[0]}" data-act="fin-tab" data-id="${t[0]}">${t[1]}</button>`).join('')}</div>
    ${FIN.tab==='coord'?finCoord():FIN.tab==='alvo'?finTable('ALVO'):FIN.tab==='vend'?finTable('VENDEDOR'):FIN.tab==='mens'?finMens():finRegras()}</div>`;
 };
