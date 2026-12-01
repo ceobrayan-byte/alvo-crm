@@ -1,0 +1,4 @@
+-- 32 · Suporte: excluir operação pendente (exclusão lógica).
+-- crm_case_delete(p_org,p_id,p_reason): Suporte nível 3; só operações NÃO efetivadas (efetivadas têm comissão/financeiro).
+-- Marca returned_at/deleted_at (some de todas as listas) e registra no histórico quem excluiu e o motivo.
+-- Aplicado em 01/12/2026. Primeira exclusão: SUP-000030 (Estevão Sackser, pendente sem dados; cota efetivada SUP-000042 mantida).
