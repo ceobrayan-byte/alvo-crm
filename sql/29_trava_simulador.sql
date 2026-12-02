@@ -45,7 +45,7 @@ CREATE TRIGGER sim_guard_session BEFORE INSERT ON seller_sessions FOR EACH ROW E
 CREATE OR REPLACE FUNCTION sim_sync() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE n_off int; n_kill int;
 BEGIN
-  UPDATE seller_users SET updated_at=updated_at;  -- dispara o gatilho (vínculo + ativo)
+  UPDATE seller_users SET updated_at=updated_at WHERE id IS NOT NULL;  -- WHERE obrigatório: a API bloqueia UPDATE sem WHERE (safeupdate)  -- dispara o gatilho (vínculo + ativo)
   SELECT count(*) INTO n_off FROM seller_users WHERE NOT active;
   UPDATE seller_sessions z SET expires_at=now()-interval '1 second' FROM seller_users s WHERE s.id=z.user_id AND NOT s.active AND z.expires_at>now();
   GET DIAGNOSTICS n_kill = ROW_COUNT;
