@@ -27,7 +27,7 @@ function pvFilter(fn,d){
   if(fn==='crm_dashboard'&&d){const team=(PV.team||{})[PV.id];return Object.assign({},d,{scope:PV.scope,me:PV.id,sales:(d.sales||[]).filter(x=>pvVis(x.seller)),
     members:(d.members||[]).filter(m=>PV.scope==='ORGANIZACAO'||m.id===PV.id||(PV.scope==='EQUIPE'&&team&&m.team_id===team)),teams:(d.teams||[]).filter(t=>PV.scope==='ORGANIZACAO'||t.id===team),
     goals:(d.goals||[]).filter(g=>PV.scope==='ORGANIZACAO'||g.scope_type==='ORG'||g.scope_type==='TEAM'||pvVis(g.scope_id))})}
-  if(fn==='crm_campaigns'&&d){const team=(PV.team||{})[PV.id];return{can_edit:(PV.perms.metas||0)>=3,items:(d.items||[]).filter(c=>PV.scope==='ORGANIZACAO'||c.scope_type==='ORG'||c.scope_type==='REGION'||(c.scope_type==='TEAM'&&c.scope_id===team)||(c.scope_type==='USER'&&pvVis(c.scope_id)))}}
+  if(fn==='crm_campaigns'&&d){const team=(PV.team||{})[PV.id];return{can_edit:(PV.perms.metas||0)>=3,items:(d.items||[]).filter(c=>PV.scope==='ORGANIZACAO'||c.scope_type==='ORG'||(c.scope_type==='COORD'&&PV.roleKey==='GESTOR')||c.scope_type==='REGION'||(c.scope_type==='TEAM'&&c.scope_id===team)||(c.scope_type==='USER'&&pvVis(c.scope_id)))}}
   if(fn==='crm_leads_board')return(d||[]).filter(l=>l.stage==='Geladeira'||pvVis(l.owner_user_id));
   if(fn==='crm_postsale_list'&&d)return{can_edit:office,items:office?d.items:(d.items||[]).filter(c=>pvVis(c.seller))};
   if(fn==='crm_cases_list')return office?d:(d||[]).filter(c=>pvVis(c.seller_user_id));

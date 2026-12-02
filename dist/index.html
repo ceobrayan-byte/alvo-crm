@@ -2590,11 +2590,14 @@ function cpProgress(c){
   const d=DX.d;if(!d)return{rows:[],total:0};
   const st=dxDay(c.starts_on),en=dxDay(c.ends_on),ss=d.sales.filter(s=>{const t=dxDay(s.date);return t>=st&&t<=en});
   const inScope=id=>{const m=dxMem(id);return c.scope_type==='ORG'||(c.scope_type==='TEAM'&&m.team_id===c.scope_id)||(c.scope_type==='REGION'&&m.region_id===c.scope_id)||(c.scope_type==='USER'&&id===c.scope_id)};
+  if(c.scope_type==='COORD'){const vv=l=>c.metric==='vendas'?l.length:l.reduce((a,s)=>a+Number(s.credit||0),0);
+    const rows=(d.members||[]).filter(m=>m.role==='GESTOR'&&m.team_id).map(m=>{const l=ss.filter(s=>dxMem(s.seller).team_id===m.team_id);return{id:m.id,label:dxName(m.id),v:vv(l)}}).sort((a,b)=>b.v-a.v);
+    return{rows,total:rows.reduce((a,r)=>a+r.v,0)}}
   const mine=ss.filter(s=>inScope(s.seller)),v=l=>c.metric==='vendas'?l.length:l.reduce((a,s)=>a+Number(s.credit||0),0);
   const people=[...new Set(mine.map(s=>s.seller).concat(c.scope_type==='USER'?[c.scope_id]:[]))].map(id=>({id,label:dxName(id),v:v(mine.filter(s=>s.seller===id))})).sort((a,b)=>b.v-a.v);
   return{rows:people,total:v(mine)};
 }
-function cpScopeLabel(c){const d=DX.d||{teams:[],regions:[]};return c.scope_type==='ORG'?'Empresa toda':c.scope_type==='TEAM'?((d.teams.find(t=>t.id===c.scope_id)||{}).name||'Equipe'):c.scope_type==='REGION'?((d.regions.find(r=>r.id===c.scope_id)||{}).name||'Região'):dxName(c.scope_id)}
+function cpScopeLabel(c){const d=DX.d||{teams:[],regions:[]};return c.scope_type==='ORG'?'Empresa toda':c.scope_type==='COORD'?'Coordenadores (resultado da equipe de cada um)':c.scope_type==='TEAM'?((d.teams.find(t=>t.id===c.scope_id)||{}).name||'Equipe'):c.scope_type==='REGION'?((d.regions.find(r=>r.id===c.scope_id)||{}).name||'Região'):dxName(c.scope_id)}
 function glCampaigns(){
   cpLoad();if(!DX.d)dxLoad();const d=CP.d;if(!d||!DX.d)return'<div class="empty">Carregando…</div>';
   const fmt=(c,v)=>c.metric==='vendas'?v+' venda'+(v===1?'':'s'):dxM(v),today=new Date();
@@ -2622,7 +2625,7 @@ function cpDialog(c){
     <label class="fld">Meta<input class="in num" name="target" type="number" min="1" step="1" required value="${c.target||''}"></label>
     <label class="fld">Como conta<select class="in" name="mode"><option value="individual" ${c.mode==='individual'?'selected':''}>Cada pessoa precisa bater</option><option value="coletiva" ${c.mode==='coletiva'?'selected':''}>Soma do grupo</option></select></label></div>
    <div class="g" style="grid-template-columns:1fr 1fr;gap:12px">
-    <label class="fld">Quem participa<select class="in" name="scope">${['ORG|Empresa toda'].concat(d.teams.map(t=>'TEAM:'+t.id+'|'+t.name),d.regions.map(r=>'REGION:'+r.id+'|Região '+r.name),d.members.filter(m=>!['SUPORTE','FINANCEIRO'].includes(m.role)).map(m=>'USER:'+m.id+'|'+dxName(m.id))).map(o=>{const[v,l]=o.split('|'),cur=c.scope_type==='ORG'?'ORG':c.scope_type+':'+c.scope_id;return`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(l)}</option>`}).join('')}</select></label>
+    <label class="fld">Quem participa<select class="in" name="scope">${['ORG|Empresa toda','COORD|Coordenadores (resultado da equipe)'].concat(d.teams.map(t=>'TEAM:'+t.id+'|'+t.name),d.regions.map(r=>'REGION:'+r.id+'|Região '+r.name),d.members.filter(m=>!['SUPORTE','FINANCEIRO'].includes(m.role)).map(m=>'USER:'+m.id+'|'+dxName(m.id))).map(o=>{const[v,l]=o.split('|'),cur=c.scope_type==='ORG'||c.scope_type==='COORD'?c.scope_type:c.scope_type+':'+c.scope_id;return`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(l)}</option>`}).join('')}</select></label>
     <label class="fld">Prêmio<input class="in" name="reward" maxlength="160" value="${esc(c.reward||'')}" placeholder="Ex.: R$ 1.000, viagem, folga…"></label></div>
    <div class="g" style="grid-template-columns:1fr 1fr;gap:12px"><label class="fld">Início<input class="in" type="date" name="starts_on" required value="${esc(String(c.starts_on).slice(0,10))}"></label><label class="fld">Fim<input class="in" type="date" name="ends_on" required value="${esc(String(c.ends_on).slice(0,10))}"></label></div>`,
    onSubmit:dlgAsync(async f=>{const[st,sid]=(f.scope||'ORG').split(':');
@@ -3170,7 +3173,7 @@ function pvFilter(fn,d){
   if(fn==='crm_dashboard'&&d){const team=(PV.team||{})[PV.id];return Object.assign({},d,{scope:PV.scope,me:PV.id,sales:(d.sales||[]).filter(x=>pvVis(x.seller)),
     members:(d.members||[]).filter(m=>PV.scope==='ORGANIZACAO'||m.id===PV.id||(PV.scope==='EQUIPE'&&team&&m.team_id===team)),teams:(d.teams||[]).filter(t=>PV.scope==='ORGANIZACAO'||t.id===team),
     goals:(d.goals||[]).filter(g=>PV.scope==='ORGANIZACAO'||g.scope_type==='ORG'||g.scope_type==='TEAM'||pvVis(g.scope_id))})}
-  if(fn==='crm_campaigns'&&d){const team=(PV.team||{})[PV.id];return{can_edit:(PV.perms.metas||0)>=3,items:(d.items||[]).filter(c=>PV.scope==='ORGANIZACAO'||c.scope_type==='ORG'||c.scope_type==='REGION'||(c.scope_type==='TEAM'&&c.scope_id===team)||(c.scope_type==='USER'&&pvVis(c.scope_id)))}}
+  if(fn==='crm_campaigns'&&d){const team=(PV.team||{})[PV.id];return{can_edit:(PV.perms.metas||0)>=3,items:(d.items||[]).filter(c=>PV.scope==='ORGANIZACAO'||c.scope_type==='ORG'||(c.scope_type==='COORD'&&PV.roleKey==='GESTOR')||c.scope_type==='REGION'||(c.scope_type==='TEAM'&&c.scope_id===team)||(c.scope_type==='USER'&&pvVis(c.scope_id)))}}
   if(fn==='crm_leads_board')return(d||[]).filter(l=>l.stage==='Geladeira'||pvVis(l.owner_user_id));
   if(fn==='crm_postsale_list'&&d)return{can_edit:office,items:office?d.items:(d.items||[]).filter(c=>pvVis(c.seller))};
   if(fn==='crm_cases_list')return office?d:(d||[]).filter(c=>pvVis(c.seller_user_id));

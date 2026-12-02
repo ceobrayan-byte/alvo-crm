@@ -1,0 +1,4 @@
+-- 33 · Campanhas: público "Coordenadores" (scope_type COORD).
+-- Participam só os coordenadores (GESTOR); o resultado de cada um é a soma das vendas da equipe dele no período.
+-- campaigns_scope_type_check aceita COORD; crm_campaigns mostra campanhas COORD aos coordenadores (e a quem vê a organização).
+-- Aplicado em 02/12/2026.
