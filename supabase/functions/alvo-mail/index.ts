@@ -162,14 +162,16 @@ Deno.serve(async (req) => {
       const {data: act} = await admin.rpc('mail_active_clients', {p_org: org});
       const winners = new Set([...(a.draw_quotas || []), ...((a.bids || []) as any[]).map(b => b.quota)].map(norm));
       const items: any[] = [], matched: any[] = [];
+      // um e-mail por cota (cliente com várias cotas no grupo recebe um feedback para cada uma)
       for (const c of (act || []) as Active[]) {
         const mine = c.cotas.filter(x => norm(x.adm) === norm(a.adm) && norm(x.grp) === norm(a.grp));
-        if (!mine.length) continue;
-        const hit = mine.filter(x => winners.has(norm(x.quota)));
-        hit.forEach(x => matched.push({case_id: x.case_id, client: c.name, quota: x.quota}));
-        const asm: Assembly = {held_on: a.held_on, adm: a.adm, grp: a.grp, draw_quotas: a.draw_quotas || [], bids: a.bids || [], min_bid: a.min_bid, max_bid: a.max_bid, summary: a.summary, mine: hit.map(x => x.quota)};
-        const m = journeyEmail('assembly-feedback', {name: c.name, email: c.email, administrator: a.adm, group: a.grp, quota: mine.map(x => x.quota).join(' · '), eventDate: a.held_on}, '', undefined, undefined, asm);
-        items.push({to: c.email, name: c.name, ref: c.client_id || c.email, subject: m.subject, html: m.html, text: m.text, template: 'assembly-feedback', eventDate: a.held_on, body: 'Assembleia ' + a.adm + ' ' + a.grp});
+        for (const q of mine) {
+          const hit = winners.has(norm(q.quota));
+          if (hit) matched.push({case_id: q.case_id, client: c.name, quota: q.quota});
+          const asm: Assembly = {held_on: a.held_on, adm: a.adm, grp: a.grp, draw_quotas: a.draw_quotas || [], bids: a.bids || [], min_bid: a.min_bid, max_bid: a.max_bid, summary: a.summary, mine: hit ? [q.quota] : []};
+          const m = journeyEmail('assembly-feedback', {name: c.name, email: c.email, administrator: a.adm, group: a.grp, quota: q.quota, eventDate: a.held_on}, '', undefined, undefined, asm);
+          items.push({to: c.email, name: c.name, ref: q.case_id, subject: m.subject + ' · cota ' + q.quota, html: m.html, text: m.text, template: 'assembly-feedback', eventDate: a.held_on, body: 'Assembleia ' + a.adm + ' ' + a.grp + ' · cota ' + q.quota});
+        }
       }
       const sent = items.length ? await deliver(org, items, me.name) : 0;
       await admin.from('assemblies').update({sent, matched}).eq('id', a.id);
@@ -199,13 +201,24 @@ Deno.serve(async (req) => {
         if (camp && (camp.headline || '').trim().length < 5) throw new Error('Informe o título (mín. 5 caracteres).');
         if (kind === 'comunicado' && body.length < 10) throw new Error('Escreva a mensagem do comunicado (mín. 10 caracteres).');
         if ((kind.startsWith('payment') || kind.startsWith('assembly')) && !eventDate) throw new Error('Informe a data real do vencimento/assembleia.');
-        const seen = new Set<string>();
+        // Feedback de assembleia: um e-mail por cota. Demais modelos: um e-mail por cliente (CPF), com todas as cotas selecionadas juntas.
+        const perQuota = kind === 'assembly-feedback';
+        const groups = new Map<string, any[]>();
         for (const c of (aud.data.clients as any[]).filter(c => ids.includes(c.case_id))) {
-          const sk = (kind === 'comunicado' || model.promotional) ? c.email : c.email + c.case_id;
-          if (!okEmail(c.email) || seen.has(sk)) { skipped++; continue; }
-          if (model.promotional && (!c.marketing_ok || c.opt_out)) { skipped++; continue; }
-          if ((kind === 'birthday' || kind === 'comunicado') && c.opt_out) { skipped++; continue; }
-          seen.add(sk);
+          const key = perQuota ? 'case:' + c.case_id : (c.client_id ? 'cli:' + c.client_id : 'mail:' + String(c.email || '').toLowerCase());
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key)!.push(c);
+        }
+        const seenMail = new Set<string>();
+        const uq = (a: unknown[]) => [...new Set(a.map(x => String(x ?? '').trim()).filter(x => x && x !== '—'))];
+        for (const list of groups.values()) {
+          const c = list[0];
+          if (!okEmail(c.email)) { skipped += list.length; continue; }
+          if (model.promotional && (!c.marketing_ok || c.opt_out)) { skipped += list.length; continue; }
+          if ((kind === 'birthday' || kind === 'comunicado') && c.opt_out) { skipped += list.length; continue; }
+          const mk = perQuota ? c.email + '|' + c.case_id : c.email;
+          if (seenMail.has(mk)) { skipped += list.length; continue; }
+          seenMail.add(mk);
           let unsub: string | undefined;
           if (model.promotional && c.client_id) {
             const {data: cl} = await admin.from('clients').select('metadata').eq('id', c.client_id).single();
@@ -213,8 +226,10 @@ Deno.serve(async (req) => {
             if (!tok) { tok = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''); await admin.from('clients').update({metadata: {...(cl?.metadata || {}), mail_token: tok}}).eq('id', c.client_id); }
             unsub = URL_ + '/functions/v1/alvo-mail?unsub=' + tok;
           }
-          const m = journeyEmail(kind, {name: c.name, email: c.email, administrator: c.adm || '—', group: c.grp || '—', quota: c.quota || '—', eventDate}, body, unsub, camp);
-          out.push({to: c.email, name: c.name, ref: c.case_id, subject: m.subject, html: m.html, text: m.text, template: kind, body: body || undefined,
+          const r = {name: c.name, email: c.email, administrator: uq(list.map(x => x.adm)).join(' · ') || '—',
+            group: uq(list.map(x => x.grp)).join(' · ') || '—', quota: uq(list.map(x => x.quota)).join(' · ') || '—', eventDate};
+          const m = journeyEmail(kind, r, body, unsub, camp);
+          out.push({to: c.email, name: c.name, ref: list.map(x => x.case_id).join(','), subject: m.subject, html: m.html, text: m.text, template: kind, body: body || undefined,
             headers: unsub ? {'List-Unsubscribe': '<' + unsub + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'} : undefined});
         }
       } else if (input.mode === 'aviso') {
