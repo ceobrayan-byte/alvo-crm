@@ -24,7 +24,7 @@ const flSwitch=(on,act,id)=>`<button type="button" class="sw ${on?'on':''}" role
 function leadCard(l){
   const fridge=l.stage==='Geladeira';
   return`<div class="lcard" draggable="true" data-lead="${l.id}" data-act="lead-open" data-id="${l.id}">
-   <div class="row sp"><b class="grow" style="font-size:13.5px">${esc(l.name)}</b>${l.owner_user_id?av(l.owner_user_id,22):''}</div>
+   <div class="row sp"><b class="grow" style="font-size:13.5px">${esc(l.name)}</b>${l.owner_user_id?av(l.owner_user_id,22):''}${l.stage==='Novo Lead'?`<button type="button" class="ibtn" style="width:26px;height:26px;color:var(--bad)" data-act="lead-del-card" data-id="${l.id}" title="Excluir lead" aria-label="Excluir lead">${ic('trash-2')}</button>`:''}</div>
    <div class="xs muted">${ic('phone')} ${esc(fmtPhone(l.phone)||'sem telefone')}</div>
    <div class="xs">${esc(l.sonho||l.product_interest||'—')}${l.valor_sonho||l.desired_credit?` · <b class="num">${fBRL(l.valor_sonho||l.desired_credit)}</b>`:''}</div>
    ${fridge?`<div class="row" style="gap:6px"><button class="btn sm" data-act="fridge-claim" data-id="${l.id}">${ic('hand')}Puxar para minha carteira</button><button class="btn sm ghost" data-act="fridge-cold" data-id="${l.id}">${ic('snowflake')}Encaminhar</button></div>`
@@ -115,6 +115,9 @@ function leadForm(l){
 }
 ACT['lead-new']=()=>leadForm();
 ACT['lead-edit']=el=>leadForm(FL.leads.find(x=>x.id===el.dataset.id));
+ACT['lead-del-card']=async(el,ev)=>{if(ev)ev.stopPropagation();const l=FL.leads.find(x=>x.id===el.dataset.id);if(!l)return;
+  if(!confirm(`Excluir ${l.name}? O lead some do funil.`))return;
+  await guarded(async()=>{await rpc('crm_lead_delete',{p_org:S.orgId,p_id:l.id});FL.leads=FL.leads.filter(x=>x.id!==l.id);toast('Lead excluído',{icon:'trash-2'})});refresh()};
 ACT['lead-del']=async el=>{if(!confirm('Excluir este lead? Esta ação não pode ser desfeita.'))return;
   await guarded(async()=>{await rpc('crm_lead_delete',{p_org:S.orgId,p_id:el.dataset.id});FL.leads=FL.leads.filter(x=>x.id!==el.dataset.id);toast('Lead excluído',{icon:'trash-2'})});closeAll();refresh()};
 
