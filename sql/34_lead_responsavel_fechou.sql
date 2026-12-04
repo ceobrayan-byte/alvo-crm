@@ -1,0 +1,6 @@
+-- 34 · Funis: trocar vendedor responsável (só master) e "Fechou?" na ficha.
+-- _is_master(p_org): proprietário ou administrador ativo.
+-- crm_lead_assign(p_org,p_id,p_owner): troca o responsável do lead (só master; destino precisa estar ativo).
+-- crm_lead_save: na edição passou a gravar owner_user_id (antes ignorava) — só master troca; vendedor recebe erro.
+-- "Fechou? Sim" na ficha usa crm_lead_close_sale (lead sai do funil e vira operação no Suporte / Operacional).
+-- Aplicado em 04/12/2026. Testado: proprietário troca; vendedor (Eduardo) bloqueado.
