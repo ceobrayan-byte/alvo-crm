@@ -516,3 +516,5 @@ body[data-mode="claro"]{--c1:#B27C26;--c2:#1F78C8;--cgoal:#7A5A1E}
 
 /* financeiro: sub-tabela retrátil */
 .fin-sub td,.fin-sub th{padding-top:6px;padding-bottom:6px}.fin-cli{background:none;border:0;color:inherit;cursor:pointer;padding:0;font:inherit}
+
+.newver{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-radius:14px;background:var(--panel,#fff);border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.25);max-width:calc(100% - 32px);font-size:14px}

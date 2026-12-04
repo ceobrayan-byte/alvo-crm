@@ -386,6 +386,18 @@ function pvMenu(){
    <div class="xs muted" style="padding:6px 10px 8px">Mostra menu, telas e dados como a pessoa vê. Somente leitura.</div></div>`;
 }
 window.pvMenu=pvMenu;
+/* ----- atualizar o CRM: recarrega a versão mais nova (inclusive no app instalado) ----- */
+const APP_BUILD=window.__BUILD||'';
+async function appRefresh(){toast('Atualizando o CRM…',{icon:'refresh-cw'});
+  try{if(window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}}catch(e){}
+  try{const r=await navigator.serviceWorker?.getRegistration();if(r)await r.update()}catch(e){}
+  try{await fetch(location.pathname+'?atualizar='+Date.now(),{cache:'reload'})}catch(e){}
+  location.replace(location.pathname+location.hash)}
+ACT['app-refresh']=appRefresh;
+/* avisa quando sai uma versão nova (confere a cada 5 min e ao voltar para o app) */
+async function appCheck(){if(!APP_BUILD||document.hidden)return;try{const t=await(await fetch('/?v='+Date.now(),{cache:'no-store'})).text();const m=/__BUILD="([^"]+)"/.exec(t);
+  if(m&&m[1]!==APP_BUILD&&!$('#newver')){const b=document.createElement('div');b.id='newver';b.className='newver';b.innerHTML=`${ic('sparkles')}<span class="grow">Saiu uma versão nova do CRM.</span><button class="btn sm pri" data-act="app-refresh">Atualizar agora</button>`;document.body.appendChild(b);icons()}}catch(e){}}
+setInterval(appCheck,5*60e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)appCheck()});
 function pvBar(){
   let b=$('#pvbar');const main=$('.main');if(!main)return;
   if(!PV.on){if(b)b.remove();return}

@@ -1,0 +1,6 @@
+-- 36 · Simulador -> Kanban: todo "Registrar no CRM" do simulador (tabela crm_opportunities) vira lead no CRM.
+-- sim_opportunity_to_lead(o): dono = pessoa da equipe ligada ao login do simulador (seller_users.crm_user_id/e-mail).
+--   Lead aberto com o mesmo telefone (ou mesmo nome do mesmo vendedor sem telefone): atualiza (simulação, crédito,
+--   etapa -> "Simulação recebida" se estava antes disso). Senão cria lead em "Simulação recebida", origem "Simulador ALVO".
+-- Gatilho sim_opp_to_lead AFTER INSERT ON crm_opportunities; falha nunca impede o simulador de registrar.
+-- Aplicado em 04/12/2026. Recuperados: Natalia Souza (LEAD-000068), Ana (LEAD-000069), Pr Francisco (LEAD-000070).

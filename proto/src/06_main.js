@@ -32,6 +32,7 @@ function renderTop(){
   $('#top').innerHTML=`<button class="ibtn burger" data-act="burger" aria-label="Abrir menu">${ic('menu')}</button>
    <div class="grow" style="min-width:0"><div class="crumb">${esc(o.name)} <span aria-hidden="true">/</span> ${esc(vlabel(S.view))}</div><h1 class="sr-only">${esc(vlabel(S.view))}</h1></div>
    <button class="search" data-act="cmd" aria-label="Buscar e executar comandos">${ic('search')}<span class="t search-lbl">Buscar contatos, telas e ações</span><span class="kbd">${MAC?'⌘K':'Ctrl K'}</span></button>
+   <button class="ibtn" data-act="app-refresh" title="Atualizar o CRM (carregar a versão mais nova)" aria-label="Atualizar o CRM">${ic('refresh-cw')}</button>
    <button class="ibtn" data-act="theme-toggle" aria-label="Alternar entre tema Comando e Claro">${ic(S.ui.mode==='claro'?'moon':'sun')}</button>
    <button class="ibtn" data-act="pop" data-id="notif" aria-label="Notificações${unread?`, ${unread} novas`:''}" aria-haspopup="true">${ic('bell')}${unread?'<span class="dot"></span>':''}</button>
    <button class="ibtn" data-act="pop" data-id="user" aria-label="Menu do usuário" aria-haspopup="true" style="border:0;width:auto">${avN(u.name,34)}</button>`;

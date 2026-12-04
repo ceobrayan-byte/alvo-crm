@@ -23,6 +23,8 @@ for n in ('ivory','positive'):
 for n in os.listdir(os.path.join(root,'pwa')):
   shutil.copy(os.path.join(root,'pwa',n),os.path.join(out,n))
 ICONS=open(os.path.join(root,'vendor','icons.js'),encoding='utf-8').read()
+import time
+BUILD=time.strftime('%Y%m%d%H%M%S')
 html='''<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -44,7 +46,7 @@ html='''<!DOCTYPE html>
 <aside class="drawer" id="drawer" role="dialog" aria-label="Detalhes"></aside>
 <div class="modal" id="modal"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script>window.__LIVE=true;window.__CFG={url:"'''+URL+'''",key:"'''+KEY+'''"};</script>
+<script>window.__BUILD="'''+BUILD+'''";window.__LIVE=true;window.__CFG={url:"'''+URL+'''",key:"'''+KEY+'''"};</script>
 <script>
 '''+ICONS+'''</script>
 <script src="'''+SBJS+'''"></script>
