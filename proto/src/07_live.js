@@ -392,7 +392,7 @@ async function appRefresh(){toast('Atualizando o CRM…',{icon:'refresh-cw'});
   try{if(window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}}catch(e){}
   try{const r=await navigator.serviceWorker?.getRegistration();if(r)await r.update()}catch(e){}
   try{await fetch(location.pathname+'?atualizar='+Date.now(),{cache:'reload'})}catch(e){}
-  location.replace(location.pathname+location.hash)}
+  location.replace(location.pathname+'?v='+Date.now()+location.hash)}
 ACT['app-refresh']=appRefresh;
 /* avisa quando sai uma versão nova (confere a cada 5 min e ao voltar para o app) */
 async function appCheck(){if(!APP_BUILD||document.hidden)return;try{const t=await(await fetch('/?v='+Date.now(),{cache:'no-store'})).text();const m=/__BUILD="([^"]+)"/.exec(t);
