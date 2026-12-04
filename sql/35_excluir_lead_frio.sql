@@ -1,0 +1,5 @@
+-- 35 · Leads Frios: excluir contato desatualizado (exclusão lógica).
+-- crm_cold_delete(p_org,p_id,p_reason): proprietário/administrador ou Suporte nível 3.
+--   cold_leads -> removed_at/removed_by/removed_reason; cold_contacts -> status 'EXCLUIDO' + removed_*.
+-- crm_cold_page: ignora excluídos e devolve can_delete para a tela mostrar a lixeira.
+-- Aplicado em 04/12/2026. Testado: total 103.278 -> 103.277 (teste desfeito).

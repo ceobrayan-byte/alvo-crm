@@ -76,10 +76,14 @@ VIEWS['leads-frios']=()=>{
    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Nome</th><th>Contato</th><th>Origem</th><th>Situação</th><th></th></tr></thead><tbody>
     ${(d.rows||[]).map(c=>`<tr><td><b class="sm">${esc(c.name||'—')}</b>${c.email?`<div class="xs muted">${esc(c.email)}</div>`:''}</td><td class="sm">${esc(fmtPhone(c.phone)||'—')}</td><td class="sm">${esc(c.origin||'—')}</td>
       <td class="xs">${c.kind==='frio'?`<span class="bd warn">veio da Geladeira</span><div class="muted">${esc(c.reason||'')}${c.owner?' · '+esc(c.owner):''}</div>`:'<span class="bd mute">base importada</span>'}</td>
-      <td>${ROLE()!=='Suporte'?`<button class="btn sm pri" data-act="lf-take" data-id="${esc(c.id)}">${ic('flame')}Puxar para o Kanban</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5"><div class="empty">Nenhum contato encontrado.</div></td></tr>'}
+      <td><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end">${ROLE()!=='Suporte'?`<button class="btn sm pri" data-act="lf-take" data-id="${esc(c.id)}">${ic('flame')}Puxar para o Kanban</button>`:''}${d.can_delete?`<button class="ibtn" style="width:30px;height:30px" title="Excluir contato" aria-label="Excluir contato ${esc(c.name||'')}" data-act="lf-del" data-id="${esc(c.id)}" data-name="${esc(c.name||'este contato')}">${ic('trash-2')}</button>`:''}</div></td></tr>`).join('')||'<tr><td colspan="5"><div class="empty">Nenhum contato encontrado.</div></td></tr>'}
    </tbody></table></div>
    <div class="row sp"><span class="xs muted">Página ${pg} de ${pages.toLocaleString('pt-BR')}${LF.busy?' · carregando…':''}</span><div class="row"><button class="btn sm" data-act="lf-page" data-id="-20" ${LF.offset<=0?'disabled':''}>Anterior</button><button class="btn sm" data-act="lf-page" data-id="20" ${LF.offset+20>=tot?'disabled':''}>Próxima</button></div></div></div>`;
 };
+ACT['lf-del']=el=>{const id=el.dataset.id,nm=el.dataset.name;
+  dialog({title:'Excluir contato',sub:nm,submit:'Excluir',body:`<p class="sm">O contato sai dos Leads Frios para todo mundo. Use para contato desatualizado (sem WhatsApp, número errado, pediu para não ser contatado).</p>
+   <label class="fld">Motivo<select class="in" name="reason"><option>Sem WhatsApp / número inexistente</option><option>Número errado</option><option>Pediu para não ser contatado</option><option>Duplicado</option><option>Outro</option></select></label>`,
+   onSubmit:dlgAsync(async f=>{await rpc('crm_cold_delete',{p_org:S.orgId,p_id:id,p_reason:f.reason});toast('Contato excluído dos Leads Frios',{icon:'trash-2'});LS.after=()=>lfLoad(true)})})};
 ACT['lf-page']=el=>{LF.offset=Math.max(0,LF.offset+Number(el.dataset.id));lfLoad()};
 CHG['lf-origin']=el=>{LF.origin=el.value;LF.offset=0;lfLoad()};
 ACT['lf-take']=async el=>{await guarded(async()=>{const l=await rpc('crm_cold_take',{p_org:S.orgId,p_id:el.dataset.id});flReplace(l);toast('Contato puxado para o seu Kanban (Closer)',{icon:'flame'});await lfLoad(true)})};
